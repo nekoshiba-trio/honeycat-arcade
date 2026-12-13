@@ -1425,43 +1425,6 @@
             .replace(/'/g, "&#39;");
     }
 
-    function createGameCardTagsMarkup(game) {
-        const categoryText =
-            typeof game.category === "string"
-                ? game.category.trim()
-                : "";
-        const customTags = Array.isArray(game.tags)
-            ? game.tags
-                .map(tag => (typeof tag === "string" ? tag.trim() : ""))
-                .filter(Boolean)
-            : [];
-        const tagElements = [];
-
-        if (categoryText) {
-            tagElements.push(
-                `<span class="game-card-tag game-card-category">${escapeHtml(categoryText)}</span>`
-            );
-        }
-
-        customTags.forEach(tag => {
-            if (tag !== categoryText) {
-                tagElements.push(
-                    `<span class="game-card-tag">${escapeHtml(tag)}</span>`
-                );
-            }
-        });
-
-        if (tagElements.length === 0) {
-            return "";
-        }
-
-        return `
-                <div class="game-card-tags">
-                    ${tagElements.join("")}
-                </div>
-        `;
-    }
-
     /**
      * 建立遊戲卡片
      */
@@ -1488,9 +1451,6 @@
             typeof MiniArcadeStorage.getPlayCount === "function"
                 ? MiniArcadeStorage.getPlayCount(game.id)
                 : 0;
-
-        const tagsMarkup =
-            createGameCardTagsMarkup(game);
 
         const bestLabel = escapeHtml(
             `${t("library.card.best")} ${bestScore}`
@@ -1527,7 +1487,6 @@
             </div>
 
             <div class="game-card-content">
-                ${tagsMarkup}
                 <h3>${escapeHtml(game.name)}</h3>
 
                 <p>
