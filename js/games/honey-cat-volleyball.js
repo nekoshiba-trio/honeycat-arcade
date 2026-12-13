@@ -4,7 +4,7 @@
  *
  * 蜂蜜貓打排球：
  * 仿照經典「皮卡丘打排球」玩法，由可愛的三花貓在沙灘球場展開對決。
- * 支援單人對電腦（三種難度）與本機雙人對戰，並完整支援觸控操作與深淺色主題。
+ * 支援單人對電腦（四種難度）與本機雙人對戰，並完整支援觸控操作與深淺色主題。
  */
 
 window.MiniArcadeGames = window.MiniArcadeGames || {};
@@ -28,7 +28,7 @@ window.MiniArcadeGames.honeyCatVolleyball = {
 
         <p>
             讓蜂蜜排球落在對手的沙灘場地即可得分。
-            可選擇單人對戰電腦（輕鬆 / 標準 / 挑戰）或本機雙人同樂，
+            可選擇單人對戰電腦（超簡單 / 輕鬆 / 標準 / 挑戰）或本機雙人同樂，
             先達到目標分數（5 / 10 / 15 分）的一方獲勝。
         </p>
 
@@ -88,11 +88,21 @@ window.MiniArcadeGames.honeyCatVolleyball = {
         const scorePauseDuration = 1.25;
 
         const difficultyPresets = {
+            superEasy: {
+                label: "超簡單",
+                speedScale: 0.44,
+                reactionInterval: 0.42,
+                errorRange: 105,
+                jumpChance: 0.05,
+                spikeChance: 0,
+                diveChance: 0
+            },
             easy: {
                 label: "輕鬆",
                 speedScale: 0.72,
                 reactionInterval: 0.18,
                 errorRange: 52,
+                jumpChance: 0.45,
                 spikeChance: 0.2,
                 diveChance: 0.2
             },
@@ -101,6 +111,7 @@ window.MiniArcadeGames.honeyCatVolleyball = {
                 speedScale: 0.9,
                 reactionInterval: 0.1,
                 errorRange: 24,
+                jumpChance: 0.83,
                 spikeChance: 0.58,
                 diveChance: 0.52
             },
@@ -109,6 +120,7 @@ window.MiniArcadeGames.honeyCatVolleyball = {
                 speedScale: 1.04,
                 reactionInterval: 0.05,
                 errorRange: 8,
+                jumpChance: 1,
                 spikeChance: 0.86,
                 diveChance: 0.82
             }
@@ -856,7 +868,7 @@ window.MiniArcadeGames.honeyCatVolleyball = {
                     inSpikeZone &&
                     aiActionCooldown <= 0
                 ) {
-                    if (Math.random() < preset.spikeChance + 0.25) {
+                    if (Math.random() < preset.jumpChance) {
                         tryJump(rightCat);
                         aiActionCooldown = 0.28;
                     }
