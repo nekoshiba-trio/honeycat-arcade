@@ -248,6 +248,24 @@
     const settingsBackupFeedback =
         document.getElementById("settingsBackupFeedback");
 
+    const offlineStatusPill =
+        document.getElementById("offlineStatusPill");
+
+    const offlineStatusText =
+        document.getElementById("offlineStatusText");
+
+    const settingsOfflineStatusBadge =
+        document.getElementById("settingsOfflineStatusBadge");
+
+    const settingsOfflineStatusText =
+        document.getElementById("settingsOfflineStatusText");
+
+    const precacheAllButton =
+        document.getElementById("precacheAllButton");
+
+    const settingsOfflineFeedback =
+        document.getElementById("settingsOfflineFeedback");
+
     const openStatsFromSettingsButton =
         document.getElementById("openStatsFromSettingsButton");
 
@@ -702,6 +720,7 @@
                 renderDailyChallengeCard();
                 renderGameLibrary();
                 renderSettingsModal();
+                renderOfflineStatus();
 
                 if (currentGame) {
                     updateScore(currentScore);
@@ -4148,6 +4167,8 @@
                     btn.setAttribute("aria-checked", String(isSelected));
                 });
         }
+
+        renderOfflineStatus();
     }
 
     function openSettingsModal(options = {}) {
@@ -4159,6 +4180,7 @@
         playAudioEffect("playClick");
         closeSortMenu();
         setSettingsBackupFeedback("");
+        setSettingsOfflineFeedback("");
         renderSettingsModal();
 
         settingsModal.classList.remove("hidden");
@@ -5103,6 +5125,10 @@
             exportBackupButton.addEventListener("click", handleExportBackup);
         }
 
+        if (precacheAllButton) {
+            precacheAllButton.addEventListener("click", handlePrecacheAllClick);
+        }
+
         if (importBackupButton && importBackupInput) {
             importBackupButton.addEventListener("click", () => {
                 playAudioEffect("playClick");
@@ -5542,21 +5568,296 @@
     }
 
     /* =========================================
-       Service Worker
+       Service Worker & Offline Cache
        ========================================= */
 
-    function registerServiceWorker() {
+    const offlineCacheState = {
+        supported:
+            "serviceWorker" in navigator &&
+            window.location.protocol !== "file:",
+        syncing: false,
+        allCached: false,
+        cachedCount: 0,
+        totalCount: 0
+    };
 
-        if (
-            !("serviceWorker" in navigator) ||
-            window.location.protocol === "file:"
-        ) {
+    function setSettingsOfflineFeedback(message, tone = "") {
+        if (!settingsOfflineFeedback) {
             return;
         }
+
+        settingsOfflineFeedback.textContent = message || "";
+        settingsOfflineFeedback.classList.remove("is-success", "is-error");
+
+        if (tone === "success") {
+            settingsOfflineFeedback.classList.add("is-success");
+        } else if (tone === "error") {
+            settingsOfflineFeedback.classList.add("is-error");
+        }
+
+        settingsOfflineFeedback.hidden = !message;
+    }
+
+    function applyOfflineCacheStatus(payload) {
+        if (!payload || typeof payload !== "object") {
+            return;
+        }
+
+        if (typeof payload.totalCount === "number") {
+            offlineCacheState.totalCount = payload.totalCount;
+        }
+
+        if (typeof payload.cachedCount === "number") {
+            offlineCacheState.cachedCount = payload.cachedCount;
+        }
+
+        if (typeof payload.allCached === "boolean") {
+            offlineCacheState.allCached = payload.allCached;
+        }
+    }
+
+    function renderOfflineStatus() {
+        const isOnline = navigator.onLine !== false;
+        const { supported, syncing, allCached, cachedCount, totalCount } =
+            offlineCacheState;
+
+        if (offlineStatusPill && offlineStatusText) {
+            if (!supported) {
+                offlineStatusPill.hidden = true;
+            } else {
+                offlineStatusPill.hidden = false;
+                offlineStatusPill.classList.remove(
+                    "is-ready",
+                    "is-offline",
+                    "is-syncing"
+                );
+
+                if (syncing) {
+                    offlineStatusPill.classList.add("is-syncing");
+                    offlineStatusText.textContent = t("offline.pill.syncing");
+                } else if (!isOnline) {
+                    offlineStatusPill.classList.add("is-offline");
+                    offlineStatusText.textContent = t(
+                        allCached
+                            ? "offline.pill.offlineReady"
+                            : "offline.pill.offlineLimited"
+                    );
+                } else if (allCached) {
+                    offlineStatusPill.classList.add("is-ready");
+                    offlineStatusText.textContent = t("offline.pill.ready", {
+                        count: games.length
+                    });
+                } else if (totalCount > 0) {
+                    offlineStatusPill.classList.add("is-syncing");
+                    offlineStatusText.textContent = t("offline.pill.partial", {
+                        cached: cachedCount,
+                        total: totalCount
+                    });
+                } else {
+                    offlineStatusPill.classList.add("is-syncing");
+                    offlineStatusText.textContent = t("offline.pill.syncing");
+                }
+            }
+        }
+
+        if (settingsOfflineStatusBadge && settingsOfflineStatusText) {
+            settingsOfflineStatusBadge.classList.remove(
+                "is-ready",
+                "is-offline",
+                "is-syncing"
+            );
+
+            if (!supported) {
+                settingsOfflineStatusText.textContent = t(
+                    "settings.offline.statusUnsupported"
+                );
+            } else if (syncing) {
+                settingsOfflineStatusBadge.classList.add("is-syncing");
+                settingsOfflineStatusText.textContent = t(
+                    "settings.offline.statusSyncing"
+                );
+            } else if (!isOnline) {
+                settingsOfflineStatusBadge.classList.add("is-offline");
+                settingsOfflineStatusText.textContent = t(
+                    "settings.offline.statusOffline",
+                    {
+                        cached: cachedCount,
+                        total: totalCount
+                    }
+                );
+            } else if (allCached) {
+                settingsOfflineStatusBadge.classList.add("is-ready");
+                settingsOfflineStatusText.textContent = t(
+                    "settings.offline.statusReady",
+                    {
+                        cached: cachedCount,
+                        total: totalCount
+                    }
+                );
+            } else if (totalCount > 0) {
+                settingsOfflineStatusBadge.classList.add("is-syncing");
+                settingsOfflineStatusText.textContent = t(
+                    "settings.offline.statusPartial",
+                    {
+                        cached: cachedCount,
+                        total: totalCount
+                    }
+                );
+            } else {
+                settingsOfflineStatusBadge.classList.add("is-syncing");
+                settingsOfflineStatusText.textContent = t(
+                    "settings.offline.statusSyncing"
+                );
+            }
+        }
+
+        if (precacheAllButton) {
+            precacheAllButton.disabled = !supported || syncing;
+            precacheAllButton.textContent = t(
+                syncing
+                    ? "settings.offline.caching"
+                    : "settings.offline.cacheAll"
+            );
+        }
+    }
+
+    async function sendServiceWorkerMessage(payload, timeoutMs = 15000) {
+        if (!offlineCacheState.supported) {
+            throw new Error("Service Worker is not supported");
+        }
+
+        const registration = await navigator.serviceWorker.ready;
+        const target =
+            navigator.serviceWorker.controller ||
+            registration.active ||
+            registration.waiting ||
+            registration.installing;
+
+        if (!target) {
+            throw new Error("No active Service Worker available");
+        }
+
+        return new Promise((resolve, reject) => {
+            const channel = new MessageChannel();
+            const timerId = window.setTimeout(() => {
+                reject(new Error("Service Worker message timed out"));
+            }, timeoutMs);
+
+            channel.port1.onmessage = event => {
+                window.clearTimeout(timerId);
+                resolve(event.data);
+            };
+
+            target.postMessage(payload, [channel.port2]);
+        });
+    }
+
+    async function refreshOfflineCacheStatus() {
+        if (!offlineCacheState.supported) {
+            renderOfflineStatus();
+            return;
+        }
+
+        try {
+            const status = await sendServiceWorkerMessage(
+                { type: "GET_CACHE_STATUS" },
+                5000
+            );
+
+            if (status && status.type === "CACHE_STATUS") {
+                applyOfflineCacheStatus(status);
+            }
+        } catch {
+            // Service Worker 可能仍在初始化，保持目前狀態
+        } finally {
+            renderOfflineStatus();
+        }
+    }
+
+    async function handlePrecacheAllClick() {
+        playAudioEffect("playClick");
+
+        if (!offlineCacheState.supported) {
+            return;
+        }
+
+        if (navigator.onLine === false) {
+            setSettingsOfflineFeedback(
+                t("settings.offline.offlineHint"),
+                "error"
+            );
+            renderOfflineStatus();
+            return;
+        }
+
+        offlineCacheState.syncing = true;
+        setSettingsOfflineFeedback("");
+        renderOfflineStatus();
+
+        try {
+            const result = await sendServiceWorkerMessage(
+                { type: "PRECACHE_ALL" },
+                30000
+            );
+
+            if (result && result.type === "PRECACHE_COMPLETE") {
+                applyOfflineCacheStatus(result);
+                setSettingsOfflineFeedback(
+                    t("settings.offline.cacheSuccess", {
+                        count: games.length
+                    }),
+                    "success"
+                );
+            } else {
+                setSettingsOfflineFeedback(
+                    t("settings.offline.cacheError"),
+                    "error"
+                );
+            }
+        } catch {
+            setSettingsOfflineFeedback(
+                t("settings.offline.cacheError"),
+                "error"
+            );
+        } finally {
+            offlineCacheState.syncing = false;
+            renderOfflineStatus();
+        }
+    }
+
+    function registerServiceWorker() {
+        window.addEventListener("online", () => {
+            renderOfflineStatus();
+            refreshOfflineCacheStatus();
+        });
+
+        window.addEventListener("offline", () => {
+            renderOfflineStatus();
+        });
+
+        renderOfflineStatus();
+
+        if (!offlineCacheState.supported) {
+            return;
+        }
+
+        navigator.serviceWorker.addEventListener("message", event => {
+            const data = event.data;
+
+            if (data && data.type === "CACHE_STATUS") {
+                applyOfflineCacheStatus(data);
+                renderOfflineStatus();
+            }
+        });
+
+        navigator.serviceWorker.addEventListener("controllerchange", () => {
+            refreshOfflineCacheStatus();
+        });
 
         const register = () => {
             navigator.serviceWorker
                 .register("./sw.js", { updateViaCache: "none" })
+                .then(() => refreshOfflineCacheStatus())
                 .catch(error => {
                     console.warn(
                         "Honeycat Arcade：無法註冊 Service Worker。",

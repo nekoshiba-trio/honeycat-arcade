@@ -710,6 +710,69 @@ button {
     display: none;
 }
 
+.offline-status-pill {
+
+    display: inline-flex;
+
+    align-items: center;
+
+    gap: 8px;
+
+    margin-top: 16px;
+
+    padding: 6px 12px;
+
+    border-radius: 999px;
+
+    border: 1px solid var(--border);
+
+    background: var(--surface);
+
+    color: var(--text-secondary);
+
+    font-size: 13px;
+
+    font-weight: 500;
+
+    line-height: 1.3;
+}
+
+.offline-status-pill[hidden] {
+
+    display: none;
+}
+
+.offline-status-dot {
+
+    width: 8px;
+
+    height: 8px;
+
+    border-radius: 50%;
+
+    background: var(--text-secondary);
+
+    flex-shrink: 0;
+}
+
+.offline-status-pill.is-ready .offline-status-dot,
+.settings-offline-badge.is-ready .offline-status-dot {
+
+    background: #34c759;
+}
+
+.offline-status-pill.is-offline .offline-status-dot,
+.settings-offline-badge.is-offline .offline-status-dot {
+
+    background: #ff9f0a;
+}
+
+.offline-status-pill.is-syncing .offline-status-dot,
+.settings-offline-badge.is-syncing .offline-status-dot {
+
+    background: var(--accent, #0071e3);
+}
+
 
 /* -----------------------------------------
    Library
@@ -3374,6 +3437,34 @@ body.modal-open [contenteditable="true"],
     flex-wrap: wrap;
 
     gap: 10px;
+}
+
+.settings-offline-status-row {
+
+    display: flex;
+
+    flex-wrap: wrap;
+
+    align-items: center;
+
+    justify-content: space-between;
+
+    gap: 12px;
+}
+
+.settings-offline-badge {
+
+    display: inline-flex;
+
+    align-items: center;
+
+    gap: 8px;
+
+    font-size: 13px;
+
+    font-weight: 500;
+
+    color: var(--text-secondary);
 }
 
 .settings-inline-button {

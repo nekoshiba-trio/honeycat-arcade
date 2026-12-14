@@ -9,7 +9,8 @@
  */
 
 const CACHE_PREFIX = "mini-arcade-";
-const CACHE_NAME = `${CACHE_PREFIX}v20`;
+const CACHE_NAME = `${CACHE_PREFIX}v21`;
+const NETWORK_TIMEOUT_MS = 4500;
 
 const PRECACHE_ASSETS = [
     "./",
@@ -79,6 +80,34 @@ async function precacheAssets(cache) {
     );
 }
 
+async function getCacheStatus() {
+    const cache = await caches.open(CACHE_NAME);
+    const results = await Promise.all(
+        PRECACHE_ASSETS.map(async asset => {
+            const match = await cache.match(asset);
+            return { asset, cached: Boolean(match) };
+        })
+    );
+    const cachedCount = results.filter(item => item.cached).length;
+    return {
+        type: "CACHE_STATUS",
+        cacheName: CACHE_NAME,
+        totalCount: PRECACHE_ASSETS.length,
+        cachedCount,
+        allCached: cachedCount === PRECACHE_ASSETS.length
+    };
+}
+
+async function notifyAllClients(payload) {
+    const clients = await self.clients.matchAll({
+        includeUncontrolled: true,
+        type: "window"
+    });
+    clients.forEach(client => {
+        client.postMessage(payload);
+    });
+}
+
 self.addEventListener("install", event => {
     event.waitUntil(
         caches
@@ -104,17 +133,101 @@ self.addEventListener("activate", event => {
                 )
             )
             .then(() => self.clients.claim())
+            .then(() => getCacheStatus())
+            .then(status => notifyAllClients(status))
+            .catch(() => {})
     );
 });
+
+self.addEventListener("message", event => {
+    const data = event.data || {};
+    const replyPort = event.ports && event.ports[0];
+
+    const sendReply = payload => {
+        if (replyPort) {
+            replyPort.postMessage(payload);
+        } else if (event.source && typeof event.source.postMessage === "function") {
+            event.source.postMessage(payload);
+        }
+    };
+
+    if (data.type === "SKIP_WAITING") {
+        self.skipWaiting();
+        return;
+    }
+
+    if (data.type === "GET_CACHE_STATUS") {
+        event.waitUntil(
+            getCacheStatus()
+                .then(sendReply)
+                .catch(error => {
+                    sendReply({
+                        type: "CACHE_STATUS_ERROR",
+                        error: String(error && error.message ? error.message : error)
+                    });
+                })
+        );
+        return;
+    }
+
+    if (data.type === "PRECACHE_ALL") {
+        event.waitUntil(
+            caches
+                .open(CACHE_NAME)
+                .then(precacheAssets)
+                .then(() => getCacheStatus())
+                .then(status => {
+                    sendReply({ ...status, type: "PRECACHE_COMPLETE" });
+                    return notifyAllClients(status);
+                })
+                .catch(error => {
+                    sendReply({
+                        type: "PRECACHE_ERROR",
+                        error: String(error && error.message ? error.message : error)
+                    });
+                })
+        );
+    }
+});
+
+async function matchFromCache(cache, request) {
+    const exact = await cache.match(request);
+    if (exact) {
+        return exact;
+    }
+
+    return cache.match(request, { ignoreSearch: true });
+}
+
+async function fetchWithTimeout(requestUrl, timeoutMs) {
+    const controller = typeof AbortController === "function"
+        ? new AbortController()
+        : null;
+    const timeoutId = controller
+        ? setTimeout(() => controller.abort(), timeoutMs)
+        : null;
+
+    try {
+        return await fetch(requestUrl, {
+            cache: "no-cache",
+            credentials: "same-origin",
+            signal: controller ? controller.signal : undefined
+        });
+    } finally {
+        if (timeoutId !== null) {
+            clearTimeout(timeoutId);
+        }
+    }
+}
 
 async function networkFirst(request, { fallbackToIndex = false } = {}) {
     const cache = await caches.open(CACHE_NAME);
 
     try {
-        const networkResponse = await fetch(request.url, {
-            cache: "no-cache",
-            credentials: "same-origin"
-        });
+        const networkResponse = await fetchWithTimeout(
+            request.url,
+            NETWORK_TIMEOUT_MS
+        );
 
         if (fallbackToIndex && networkResponse.redirected) {
             return Response.redirect(networkResponse.url, 302);
@@ -130,7 +243,7 @@ async function networkFirst(request, { fallbackToIndex = false } = {}) {
             return networkResponse;
         }
 
-        const cachedResponse = await cache.match(request);
+        const cachedResponse = await matchFromCache(cache, request);
 
         if (cachedResponse) {
             return cachedResponse;
@@ -138,14 +251,16 @@ async function networkFirst(request, { fallbackToIndex = false } = {}) {
 
         return networkResponse;
     } catch {
-        const cachedResponse = await cache.match(request);
+        const cachedResponse = await matchFromCache(cache, request);
 
         if (cachedResponse) {
             return cachedResponse;
         }
 
         if (fallbackToIndex) {
-            const fallbackResponse = await cache.match("./index.html");
+            const fallbackResponse =
+                (await cache.match("./index.html")) ||
+                (await cache.match("./"));
 
             if (fallbackResponse) {
                 return fallbackResponse;
@@ -169,6 +284,10 @@ self.addEventListener("fetch", event => {
     const requestUrl = new URL(request.url);
 
     if (requestUrl.origin !== self.location.origin) {
+        return;
+    }
+
+    if (requestUrl.pathname.endsWith("/sw.js")) {
         return;
     }
 

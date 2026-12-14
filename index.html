@@ -264,6 +264,17 @@
                         隨機開玩
                     </button>
                 </div>
+
+                <div
+                    id="offlineStatusPill"
+                    class="offline-status-pill"
+                    role="status"
+                    aria-live="polite"
+                    hidden
+                >
+                    <span class="offline-status-dot" aria-hidden="true"></span>
+                    <span id="offlineStatusText" class="offline-status-text"></span>
+                </div>
             </div>
 
         </section>
@@ -1030,6 +1041,38 @@
                                     data-i18n="settings.language.en"
                                 >English</button>
                             </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 離線與本地快取 -->
+                <section class="settings-section" aria-labelledby="settingsOfflineHeading">
+                    <h3 id="settingsOfflineHeading" class="settings-section-title" data-i18n="settings.section.offline">離線與本地快取</h3>
+
+                    <div class="settings-card">
+                        <div class="settings-row settings-row--stacked">
+                            <div class="settings-row-info">
+                                <span class="settings-label" data-i18n="settings.offline.label">本地遊戲與首頁快取</span>
+                                <p id="settingsOfflineDesc" class="settings-desc" data-i18n="settings.offline.desc">載入一次後即可將首頁與全部遊戲快取到本地，離線也能開啟遊玩。</p>
+                            </div>
+                            <div class="settings-offline-status-row">
+                                <span id="settingsOfflineStatusBadge" class="settings-offline-badge">
+                                    <span class="offline-status-dot" aria-hidden="true"></span>
+                                    <span id="settingsOfflineStatusText"></span>
+                                </span>
+                                <button
+                                    id="precacheAllButton"
+                                    class="secondary-button settings-inline-button"
+                                    type="button"
+                                    data-i18n="settings.offline.cacheAll"
+                                >快取全部遊戲</button>
+                            </div>
+                            <p
+                                id="settingsOfflineFeedback"
+                                class="settings-feedback"
+                                aria-live="polite"
+                                hidden
+                            ></p>
                         </div>
                     </div>
                 </section>
