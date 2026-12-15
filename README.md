@@ -82,7 +82,7 @@ honeycat-arcade/
 │       ├── 2048.css
 │       ├── drive-ahead.css
 │       ├── flappy-sky.css
-│       ├── honey-cat-volleyball.css
+│       ├── honeycat-volleyball.css
 │       ├── minesweeper.css
 │       ├── snake.css
 │       └── tetris.css
@@ -99,7 +99,7 @@ honeycat-arcade/
         ├── 2048.js
         ├── drive-ahead.js
         ├── flappy-sky.js
-        ├── honey-cat-volleyball.js
+        ├── honeycat-volleyball.js
         ├── minesweeper.js
         ├── snake.js
         └── tetris.js
@@ -345,7 +345,7 @@ Honeycat Arcade 是純前端專案，幾乎不需要額外依賴：
 <script src="js/games/tetris.js"></script>
 <script src="js/games/flappy-sky.js"></script>
 <script src="js/games/drive-ahead.js"></script>
-<script src="js/games/honey-cat-volleyball.js"></script>
+<script src="js/games/honeycat-volleyball.js"></script>
 <script src="js/app.js"></script>
 <script src="js/footer.js"></script>
 ```
