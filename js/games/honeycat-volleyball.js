@@ -1,6 +1,6 @@
 /**
  * Honeycat Arcade
- * Honey Cat Volleyball Game
+ * Honeycat Volleyball Game
  *
  * 蜂蜜貓打排球：
  * 仿照經典「皮卡丘打排球」玩法，由可愛的三花貓在沙灘球場展開對決。
@@ -11,7 +11,7 @@ window.MiniArcadeGames = window.MiniArcadeGames || {};
 
 window.MiniArcadeGames.honeyCatVolleyball = {
 
-    id: "honey-cat-volleyball",
+    id: "honeycat-volleyball",
 
     name: "蜂蜜貓打排球",
 
@@ -167,20 +167,20 @@ window.MiniArcadeGames.honeyCatVolleyball = {
             );
         }
 
-        wrapper.className = "honey-cat-volleyball-game";
-        toolbar.className = "honey-cat-volleyball-toolbar";
+        wrapper.className = "honeycat-volleyball-game";
+        toolbar.className = "honeycat-volleyball-toolbar";
 
         function createSelectField(id, labelText, ariaLabel, options, initialValue) {
             const field = document.createElement("div");
             const label = document.createElement("label");
             const select = document.createElement("select");
 
-            field.className = "honey-cat-volleyball-field";
-            label.className = "honey-cat-volleyball-label";
+            field.className = "honeycat-volleyball-field";
+            label.className = "honeycat-volleyball-label";
             label.htmlFor = id;
             label.textContent = labelText;
 
-            select.className = "honey-cat-volleyball-select";
+            select.className = "honeycat-volleyball-select";
             select.id = id;
             select.setAttribute("aria-label", ariaLabel);
 
@@ -231,7 +231,7 @@ window.MiniArcadeGames.honeyCatVolleyball = {
             targetScore
         );
 
-        scoreboard.className = "honey-cat-volleyball-scoreboard";
+        scoreboard.className = "honeycat-volleyball-scoreboard";
         scoreboard.setAttribute("aria-live", "polite");
 
         toolbar.appendChild(modeField.field);
@@ -239,7 +239,7 @@ window.MiniArcadeGames.honeyCatVolleyball = {
         toolbar.appendChild(targetField.field);
         toolbar.appendChild(scoreboard);
 
-        canvas.className = "honey-cat-volleyball-canvas";
+        canvas.className = "honeycat-volleyball-canvas";
         canvas.width = worldWidth;
         canvas.height = worldHeight;
         canvas.tabIndex = 0;
@@ -249,17 +249,17 @@ window.MiniArcadeGames.honeyCatVolleyball = {
             "蜂蜜貓打排球沙灘排球場"
         );
 
-        statusElement.className = "honey-cat-volleyball-status";
+        statusElement.className = "honeycat-volleyball-status";
         statusElement.setAttribute("aria-live", "polite");
 
-        controls.className = "honey-cat-volleyball-controls";
+        controls.className = "honeycat-volleyball-controls";
         controls.setAttribute("aria-label", "排球觸控操作");
         moveGroup.className =
-            "honey-cat-volleyball-control-group honey-cat-volleyball-move-group";
+            "honeycat-volleyball-control-group honeycat-volleyball-move-group";
         moveGroup.setAttribute("role", "group");
         moveGroup.setAttribute("aria-label", "左右移動");
         actionGroup.className =
-            "honey-cat-volleyball-control-group honey-cat-volleyball-action-group";
+            "honeycat-volleyball-control-group honeycat-volleyball-action-group";
         actionGroup.setAttribute("role", "group");
         actionGroup.setAttribute("aria-label", "跳躍與撲球殺球");
         controls.appendChild(moveGroup);
@@ -362,8 +362,8 @@ window.MiniArcadeGames.honeyCatVolleyball = {
             const button = document.createElement("button");
             button.type = "button";
             button.className = isPrimary
-                ? "honey-cat-volleyball-control honey-cat-volleyball-control-action"
-                : "honey-cat-volleyball-control";
+                ? "honeycat-volleyball-control honeycat-volleyball-control-action"
+                : "honeycat-volleyball-control";
             button.textContent = label;
             button.setAttribute("aria-label", ariaLabel);
 

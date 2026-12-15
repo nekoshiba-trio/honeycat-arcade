@@ -75,15 +75,15 @@ window.MiniArcadeManifest = (() => {
             scripts: ["js/games/drive-ahead.js"]
         },
         {
-            id: "honey-cat-volleyball",
+            id: "honeycat-volleyball",
             registryKey: "honeyCatVolleyball",
             name: "蜂蜜貓打排球",
             icon: "🐱",
             description: "操控三花貓跳躍、撲球與殺球，來一場經典沙灘排球對決。",
             category: "Sports",
             tags: ["單人 / 雙人", "觸控友善"],
-            styles: ["css/games/honey-cat-volleyball.css"],
-            scripts: ["js/games/honey-cat-volleyball.js"]
+            styles: ["css/games/honeycat-volleyball.css"],
+            scripts: ["js/games/honeycat-volleyball.js"]
         }
     ];
 
