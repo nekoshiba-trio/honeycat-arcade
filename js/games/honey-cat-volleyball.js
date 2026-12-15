@@ -4,7 +4,7 @@
  *
  * 蜂蜜貓打排球：
  * 仿照經典「皮卡丘打排球」玩法，由可愛的三花貓在沙灘球場展開對決。
- * 支援單人對電腦（四種難度）與本機雙人對戰，並完整支援觸控操作與深淺色主題。
+ * 支援單人對電腦（五種難度）與本機雙人對戰，並完整支援觸控操作與深淺色主題。
  */
 
 window.MiniArcadeGames = window.MiniArcadeGames || {};
@@ -28,7 +28,7 @@ window.MiniArcadeGames.honeyCatVolleyball = {
 
         <p>
             讓蜂蜜排球落在對手的沙灘場地即可得分。
-            可選擇單人對戰電腦（超簡單 / 輕鬆 / 標準 / 挑戰）或本機雙人同樂，
+            可選擇單人對戰電腦（超簡單 / 輕鬆 / 標準 / 挑戰 / 極限）或本機雙人同樂，
             先達到目標分數（5 / 10 / 15 分）的一方獲勝。
         </p>
 
@@ -95,7 +95,14 @@ window.MiniArcadeGames.honeyCatVolleyball = {
                 errorRange: 105,
                 jumpChance: 0.05,
                 spikeChance: 0,
-                diveChance: 0
+                diveChance: 0,
+                smartPrediction: false,
+                smartTiming: false,
+                smartSpike: false,
+                aimAtWeakSpot: false,
+                netBlock: false,
+                jumpServe: false,
+                dynamicDefense: false
             },
             easy: {
                 label: "輕鬆",
@@ -104,7 +111,14 @@ window.MiniArcadeGames.honeyCatVolleyball = {
                 errorRange: 52,
                 jumpChance: 0.45,
                 spikeChance: 0.2,
-                diveChance: 0.2
+                diveChance: 0.2,
+                smartPrediction: false,
+                smartTiming: false,
+                smartSpike: false,
+                aimAtWeakSpot: false,
+                netBlock: false,
+                jumpServe: false,
+                dynamicDefense: false
             },
             normal: {
                 label: "標準",
@@ -113,16 +127,46 @@ window.MiniArcadeGames.honeyCatVolleyball = {
                 errorRange: 24,
                 jumpChance: 0.83,
                 spikeChance: 0.58,
-                diveChance: 0.52
+                diveChance: 0.52,
+                smartPrediction: true,
+                smartTiming: true,
+                smartSpike: false,
+                aimAtWeakSpot: false,
+                netBlock: false,
+                jumpServe: false,
+                dynamicDefense: false
             },
             hard: {
                 label: "挑戰",
-                speedScale: 1.04,
+                speedScale: 1.02,
                 reactionInterval: 0.05,
                 errorRange: 8,
+                jumpChance: 0.96,
+                spikeChance: 0.9,
+                diveChance: 0.86,
+                smartPrediction: true,
+                smartTiming: true,
+                smartSpike: true,
+                aimAtWeakSpot: false,
+                netBlock: false,
+                jumpServe: false,
+                dynamicDefense: true
+            },
+            master: {
+                label: "極限",
+                speedScale: 1.06,
+                reactionInterval: 0.025,
+                errorRange: 0,
                 jumpChance: 1,
-                spikeChance: 0.86,
-                diveChance: 0.82
+                spikeChance: 1,
+                diveChance: 1,
+                smartPrediction: true,
+                smartTiming: true,
+                smartSpike: true,
+                aimAtWeakSpot: true,
+                netBlock: true,
+                jumpServe: true,
+                dynamicDefense: true
             }
         };
 
@@ -300,7 +344,13 @@ window.MiniArcadeGames.honeyCatVolleyball = {
         let aiDecisionTimer = 0;
         let aiTargetX = 615;
         let aiErrorOffset = 0;
-        let aiActionCooldown = 0;
+        let aiJumpCooldown = 0;
+        let aiSpikeCooldown = 0;
+        let aiDiveCooldown = 0;
+        let aiSpikeMoveDir = 0;
+        let aiSpikeAimVertical = 0;
+        let aiLastBallTouch = null;
+        let aiLastBallVxSign = 0;
 
         let leftCat = createCat("left");
         let rightCat = createCat("right");
@@ -526,7 +576,13 @@ window.MiniArcadeGames.honeyCatVolleyball = {
             aiDecisionTimer = 0.08;
             aiTargetX = worldWidth - 185;
             aiErrorOffset = 0;
-            aiActionCooldown = 0;
+            aiJumpCooldown = 0;
+            aiSpikeCooldown = 0;
+            aiDiveCooldown = 0;
+            aiSpikeMoveDir = 0;
+            aiSpikeAimVertical = 0;
+            aiLastBallTouch = null;
+            aiLastBallVxSign = 0;
 
             const serverName =
                 serveFrom === "left"
@@ -775,78 +831,378 @@ window.MiniArcadeGames.honeyCatVolleyball = {
            電腦 AI（軌跡預測 + 撲球 + 殺球）
            ========================================= */
 
-        function predictBallLandingX() {
-            let simX = ball.x;
-            let simY = ball.y;
-            let simVx = ball.velocityX;
-            let simVy = ball.velocityY;
-            const step = 0.025;
+        function getSpikeVelocity(side, horizontalInput, verticalAim) {
+            const forwardDir = side === "left" ? 1 : -1;
 
-            for (let stepIndex = 0; stepIndex < 105; stepIndex++) {
-                simVy += ballGravity * step;
-                simX += simVx * step;
-                simY += simVy * step;
+            if (horizontalInput === forwardDir && verticalAim > 0) {
+                // 前 + 下：超急墜直線扣殺
+                return { vx: forwardDir * 680, vy: 325 };
+            }
+            if (horizontalInput === forwardDir && verticalAim < 0) {
+                // 前 + 上：高速長距離平飛扣殺
+                return { vx: forwardDir * 725, vy: -190 };
+            }
+            if (horizontalInput === forwardDir) {
+                // 前：經典斜下強力殺球
+                return { vx: forwardDir * 745, vy: 140 };
+            }
+            if (verticalAim > 0) {
+                // 下：近網急墜吊球
+                return { vx: forwardDir * 335, vy: 295 };
+            }
+            if (verticalAim < 0) {
+                // 上：高速深遠吊高球
+                return { vx: forwardDir * 445, vy: -345 };
+            }
+            if (horizontalInput === -forwardDir) {
+                // 後：穩健長抽解圍
+                return { vx: forwardDir * 520, vy: -240 };
+            }
 
-                if (simX < ballRadius) {
-                    simX = ballRadius;
-                    simVx = Math.abs(simVx) * 0.94;
-                } else if (simX > worldWidth - ballRadius) {
-                    simX = worldWidth - ballRadius;
-                    simVx = -Math.abs(simVx) * 0.94;
+            // 無方向：均衡平快扣殺
+            return { vx: forwardDir * 665, vy: 55 };
+        }
+
+        function stepSimulatedBall(sim, stepDt) {
+            sim.vy += ballGravity * stepDt;
+
+            const speed = Math.hypot(sim.vx, sim.vy);
+            if (speed > maxBallSpeed) {
+                const scale = maxBallSpeed / speed;
+                sim.vx *= scale;
+                sim.vy *= scale;
+            }
+
+            sim.x += sim.vx * stepDt;
+            sim.y += sim.vy * stepDt;
+
+            if (sim.x < ballRadius) {
+                sim.x = ballRadius;
+                sim.vx = Math.abs(sim.vx) * 0.94;
+            } else if (sim.x > worldWidth - ballRadius) {
+                sim.x = worldWidth - ballRadius;
+                sim.vx = -Math.abs(sim.vx) * 0.94;
+            }
+
+            if (sim.y < ballRadius) {
+                sim.y = ballRadius;
+                sim.vy = Math.abs(sim.vy) * 0.88;
+            }
+
+            const closestY = clamp(sim.y, netTopY, groundY);
+            const dx = sim.x - netX;
+            const dy = sim.y - closestY;
+            const minDistance = ballRadius + netHalfWidth;
+            const distSq = dx * dx + dy * dy;
+
+            if (distSq < minDistance * minDistance) {
+                sim.hitNet = true;
+                let dist = Math.sqrt(distSq);
+                let nx;
+                let ny;
+
+                if (dist < 0.001) {
+                    nx = sim.vx >= 0 ? -1 : 1;
+                    ny = -0.3;
+                    const norm = Math.hypot(nx, ny);
+                    nx /= norm;
+                    ny /= norm;
+                } else {
+                    nx = dx / dist;
+                    ny = dy / dist;
                 }
 
-                if (simY < ballRadius) {
-                    simY = ballRadius;
-                    simVy = Math.abs(simVy) * 0.88;
+                const overlap = minDistance - dist;
+                sim.x += nx * overlap;
+                sim.y += ny * overlap;
+
+                const velocityDot = sim.vx * nx + sim.vy * ny;
+                if (velocityDot < 0) {
+                    const restitution = closestY === netTopY ? 0.84 : 0.78;
+                    sim.vx -= (1 + restitution) * velocityDot * nx;
+                    sim.vy -= (1 + restitution) * velocityDot * ny;
+
+                    if (closestY === netTopY && Math.abs(sim.vx) < 55) {
+                        sim.vx += (dx >= 0 ? 1 : -1) * 75;
+                    }
+                }
+            }
+        }
+
+        function predictBallTrajectory() {
+            const sim = {
+                x: ball.x,
+                y: ball.y,
+                vx: ball.velocityX,
+                vy: ball.velocityY,
+                hitNet: false
+            };
+            const step = 0.016;
+            let reachFloor60X = null;
+            let reachFloor60Time = null;
+            let firstRightIntercept = null;
+            let time = 0;
+
+            for (let stepIndex = 0; stepIndex < 200; stepIndex++) {
+                stepSimulatedBall(sim, step);
+                time += step;
+
+                if (
+                    firstRightIntercept === null &&
+                    sim.x > netX + netHalfWidth + ballRadius &&
+                    sim.x < worldWidth - wallPadding - 16 &&
+                    sim.y >= 175 &&
+                    sim.y <= 296 &&
+                    sim.vy > -180
+                ) {
+                    firstRightIntercept = {
+                        x: sim.x,
+                        y: sim.y,
+                        time
+                    };
                 }
 
-                if (simY >= groundY - 56) {
-                    return simX;
+                if (reachFloor60X === null && sim.y >= groundY - 56) {
+                    reachFloor60X = sim.x;
+                    reachFloor60Time = time;
+                }
+
+                if (sim.y + ballRadius >= groundY) {
+                    return {
+                        landX: sim.x,
+                        timeToLand: time,
+                        landSide: sim.x < netX ? "left" : "right",
+                        reachFloor60X: reachFloor60X ?? sim.x,
+                        reachFloor60Time: reachFloor60Time ?? time,
+                        firstRightIntercept,
+                        willHitNet: sim.hitNet
+                    };
                 }
             }
 
-            return simX;
+            return {
+                landX: sim.x,
+                timeToLand: time,
+                landSide: sim.x < netX ? "left" : "right",
+                reachFloor60X: reachFloor60X ?? sim.x,
+                reachFloor60Time: reachFloor60Time ?? time,
+                firstRightIntercept,
+                willHitNet: sim.hitNet
+            };
+        }
+
+        function simulateSpikeOutcome(horizontalInput, verticalAim) {
+            const { vx, vy } = getSpikeVelocity(
+                "right",
+                horizontalInput,
+                verticalAim
+            );
+            const sim = {
+                x: ball.x,
+                y: ball.y,
+                vx,
+                vy,
+                hitNet: false
+            };
+            const step = 0.016;
+            let time = 0;
+
+            for (let i = 0; i < 190; i++) {
+                stepSimulatedBall(sim, step);
+                time += step;
+                if (sim.y + ballRadius >= groundY) {
+                    break;
+                }
+            }
+
+            return {
+                horizontalInput,
+                verticalAim,
+                landX: sim.x,
+                timeToLand: time,
+                landSide: sim.x < netX ? "left" : "right",
+                hitNet: sim.hitNet
+            };
+        }
+
+        function chooseBestAiSpike(preset) {
+            const candidates = [
+                { h: -1, v: 1 },   // 前+下：急墜直線
+                { h: -1, v: 0 },   // 前：斜下強殺
+                { h: -1, v: -1 },  // 前+上：平飛深殺
+                { h: 0, v: 1 },    // 下：網前吊短球
+                { h: 0, v: 0 },    // 無方向：平快殺
+                { h: 0, v: -1 },   // 上：深遠吊高
+                { h: 1, v: 0 }     // 後：穩健解圍
+            ];
+
+            let best = null;
+            let bestScore = -Infinity;
+
+            for (const candidate of candidates) {
+                const outcome = simulateSpikeOutcome(candidate.h, candidate.v);
+                if (outcome.landSide !== "left") {
+                    continue;
+                }
+
+                // 強烈懲罰擦網／撞網彈道，確保不自爆
+                let score = outcome.hitNet ? -420 : 180;
+
+                if (preset.aimAtWeakSpot) {
+                    const distFromPlayer = Math.abs(outcome.landX - leftCat.x);
+                    score += distFromPlayer * 1.15;
+                    score -= outcome.timeToLand * 120;
+                    // 貼近邊線或網前空檔加分
+                    if (outcome.landX < 95 || outcome.landX > netX - 115) {
+                        score += 24;
+                    }
+                } else {
+                    // 挑戰難度：避開掛網並偏好較快、較有攻擊性的扣球
+                    score -= outcome.timeToLand * 135;
+                    if (candidate.h === -1) {
+                        score += 35;
+                    }
+                }
+
+                if (score > bestScore) {
+                    bestScore = score;
+                    best = candidate;
+                }
+            }
+
+            return best;
+        }
+
+        function computeJumpTimeToHeight(targetY) {
+            const startY = groundY - catRadius;
+            // 最高點約在 startY - jumpVelocity^2 / (2 * catGravity) ≈ 259
+            const dy = targetY - startY; // 負值（向上）
+            const discriminant =
+                jumpVelocity * jumpVelocity + 2 * catGravity * dy;
+            if (discriminant <= 0) {
+                return Math.abs(jumpVelocity) / catGravity;
+            }
+            const tRise = (-jumpVelocity - Math.sqrt(discriminant)) / catGravity;
+            return Math.max(0.08, tRise);
         }
 
         function computeAiControl(deltaSeconds) {
             const preset = difficultyPresets[difficulty];
             aiDecisionTimer -= deltaSeconds;
-            aiActionCooldown = Math.max(0, aiActionCooldown - deltaSeconds);
+            aiJumpCooldown = Math.max(0, aiJumpCooldown - deltaSeconds);
+            aiSpikeCooldown = Math.max(0, aiSpikeCooldown - deltaSeconds);
+            aiDiveCooldown = Math.max(0, aiDiveCooldown - deltaSeconds);
+
+            const ballVxSign = Math.sign(ball.velocityX);
+            if (
+                ball.lastTouchedBy !== aiLastBallTouch ||
+                (ballVxSign !== 0 && ballVxSign !== aiLastBallVxSign)
+            ) {
+                aiLastBallTouch = ball.lastTouchedBy;
+                aiLastBallVxSign = ballVxSign;
+                aiErrorOffset =
+                    (Math.random() * 2 - 1) * preset.errorRange;
+            }
+
+            const prediction = predictBallTrajectory();
+            const bounds = getCourtBounds("right");
+            const ballComingToRight = preset.smartPrediction
+                ? prediction.landSide === "right" ||
+                  (ball.x > netX - 6 && ball.velocityX >= -20)
+                : ball.x >= netX - 18 ||
+                  (ball.velocityX > 35 && prediction.reachFloor60X >= netX - 12);
 
             if (aiDecisionTimer <= 0) {
                 aiDecisionTimer = preset.reactionInterval;
-                aiErrorOffset =
-                    (Math.random() * 2 - 1) * preset.errorRange;
-
-                const predictedX = predictBallLandingX();
-                const ballComingToRight =
-                    ball.x >= netX - 18 ||
-                    (ball.velocityX > 35 && predictedX >= netX - 12);
+                if (!preset.smartPrediction) {
+                    aiErrorOffset =
+                        (Math.random() * 2 - 1) * preset.errorRange;
+                }
 
                 if (rallyState === "serving" && serverSide === "right") {
-                    aiTargetX = ball.x + 12;
+                    aiTargetX = preset.jumpServe
+                        ? ball.x + 18
+                        : ball.x + 12;
                 } else if (ballComingToRight) {
-                    // 稍微站在球偏右側，讓回球自然朝左側過網
-                    const strikeOffset =
-                        predictedX < netX + 95 ? 24 : 15;
+                    const intercept = prediction.firstRightIntercept;
+                    const useIntercept =
+                        preset.smartTiming &&
+                        intercept &&
+                        intercept.time < 0.72 &&
+                        Math.abs(intercept.x + 16 - rightCat.x) <=
+                            moveSpeed * preset.speedScale * intercept.time + 36;
+
+                    const baseX = useIntercept
+                        ? intercept.x
+                        : prediction.reachFloor60X;
+
+                    let strikeOffset = baseX < netX + 95 ? 24 : 15;
+                    // 右牆死角自救：站到球偏右側往中場墊高，避免把球撞進死角
+                    if (
+                        preset.smartPrediction &&
+                        baseX > worldWidth - 65 &&
+                        prediction.timeToLand > 0.25
+                    ) {
+                        strikeOffset = 20;
+                    }
+
                     aiTargetX = clamp(
-                        predictedX + strikeOffset + aiErrorOffset,
-                        netX + netHalfWidth + catRadius + 6,
-                        worldWidth - catRadius - wallPadding
+                        baseX + strikeOffset + aiErrorOffset,
+                        bounds.minX,
+                        bounds.maxX
+                    );
+                } else if (
+                    preset.netBlock &&
+                    !leftCat.grounded &&
+                    leftCat.x > netX - 140 &&
+                    ball.x > netX - 165 &&
+                    ball.x < netX + 20 &&
+                    ball.y < 310
+                ) {
+                    // 玩家網前起跳準備強攻時，提前靠網卡位封鎖
+                    aiTargetX = clamp(netX + 48, bounds.minX, bounds.maxX);
+                } else if (preset.dynamicDefense) {
+                    // 依玩家位置動態調整防守重心
+                    const playerNearNet = leftCat.x > netX - 145;
+                    const homeX = playerNearNet ? 558 : 616;
+                    aiTargetX = clamp(
+                        homeX + aiErrorOffset * 0.35,
+                        bounds.minX,
+                        bounds.maxX
                     );
                 } else {
                     aiTargetX = 612 + aiErrorOffset * 0.45;
                 }
             }
 
-            const deltaX = aiTargetX - rightCat.x;
+            // 慣性預測煞車：高難度考量當前水平速度，減少來回震盪
+            const lookAheadX = preset.smartPrediction
+                ? rightCat.x + rightCat.velocityX * 0.05
+                : rightCat.x;
+            const deltaX = aiTargetX - lookAheadX;
+            const stopDeadzone = preset.smartPrediction ? 6 : 10;
             let moveDir = 0;
 
-            if (Math.abs(deltaX) > 10) {
+            if (Math.abs(deltaX) > stopDeadzone) {
                 moveDir = deltaX > 0 ? 1 : -1;
             }
 
-            let aimVertical = 0;
+            if (rightCat.grounded) {
+                aiSpikeMoveDir = 0;
+                aiSpikeAimVertical = 0;
+            }
+
+            if (rallyState === "serving" && serverSide === "right" && preset.jumpServe) {
+                // 主動跳發強攻
+                if (
+                    rightCat.grounded &&
+                    aiJumpCooldown <= 0 &&
+                    Math.abs(rightCat.x - (ball.x + 18)) < 26
+                ) {
+                    tryJump(rightCat);
+                    aiJumpCooldown = 0.24;
+                }
+            }
 
             if (rallyState === "playing") {
                 const distanceToBall = Math.hypot(
@@ -854,62 +1210,167 @@ window.MiniArcadeGames.honeyCatVolleyball = {
                     ball.y - rightCat.y
                 );
 
-                // 發球或高球近網：起跳準備殺球或攔網
-                const inSpikeZone =
-                    ball.x > netX + 16 &&
-                    ball.x < worldWidth - 55 &&
-                    ball.y < groundY - 98 &&
-                    ball.y > 105 &&
-                    ball.velocityY > -150 &&
-                    Math.abs(ball.x - (rightCat.x - 16)) < 72;
-
-                if (
+                // 1. 網前封網起跳
+                const shouldBlockNet =
+                    preset.netBlock &&
                     rightCat.grounded &&
-                    inSpikeZone &&
-                    aiActionCooldown <= 0
-                ) {
-                    if (Math.random() < preset.jumpChance) {
-                        tryJump(rightCat);
-                        aiActionCooldown = 0.28;
+                    aiJumpCooldown <= 0 &&
+                    !leftCat.grounded &&
+                    leftCat.x > netX - 135 &&
+                    ball.x > netX - 150 &&
+                    ball.x < netX + 12 &&
+                    ball.y < 295 &&
+                    Math.abs(rightCat.x - (netX + 48)) < 42;
+
+                if (shouldBlockNet) {
+                    tryJump(rightCat);
+                    aiJumpCooldown = 0.28;
+                }
+
+                // 2. 進攻起跳：區分「時間對齊精準起跳」與「傳統區域起跳」
+                let shouldJumpAttack = false;
+                if (rightCat.grounded && aiJumpCooldown <= 0) {
+                    if (preset.smartTiming) {
+                        const intercept = prediction.firstRightIntercept;
+                        if (
+                            intercept &&
+                            Math.abs(intercept.x + 16 - rightCat.x) < 52
+                        ) {
+                            const idealRise = computeJumpTimeToHeight(
+                                intercept.y + 18
+                            );
+                            if (
+                                intercept.time <= idealRise + 0.05 &&
+                                intercept.time >= 0.08
+                            ) {
+                                shouldJumpAttack = true;
+                            }
+                        } else if (
+                            ball.x > netX + 16 &&
+                            ball.x < worldWidth - 55 &&
+                            ball.y < groundY - 105 &&
+                            ball.y > 140 &&
+                            ball.velocityY > -110 &&
+                            Math.abs(ball.x - (rightCat.x - 16)) < 58
+                        ) {
+                            shouldJumpAttack = true;
+                        }
+                    } else {
+                        const inSpikeZone =
+                            ball.x > netX + 16 &&
+                            ball.x < worldWidth - 55 &&
+                            ball.y < groundY - 98 &&
+                            ball.y > 105 &&
+                            ball.velocityY > -150 &&
+                            Math.abs(ball.x - (rightCat.x - 16)) < 72;
+                        shouldJumpAttack = inSpikeZone;
                     }
                 }
 
-                // 空中接近球時扣殺
+                if (shouldJumpAttack) {
+                    if (Math.random() < preset.jumpChance) {
+                        tryJump(rightCat);
+                        aiJumpCooldown = 0.26;
+                    } else {
+                        aiJumpCooldown = 0.14;
+                    }
+                }
+
+                // 3. 空中殺球：統一使用與實際碰撞一致的距離上限，並鎖定最佳方向
                 if (
                     !rightCat.grounded &&
                     rightCat.spikeWindow <= 0 &&
-                    distanceToBall < catRadius + ballRadius + 34 &&
-                    ball.x > netX + 10 &&
-                    aiActionCooldown <= 0
+                    distanceToBall <= catRadius + ballRadius + 24 &&
+                    ball.x > netX + 8 &&
+                    aiSpikeCooldown <= 0
                 ) {
                     if (Math.random() < preset.spikeChance) {
-                        aimVertical = ball.x < netX + 160 ? 1 : -1;
-                        tryAction(rightCat, -1);
-                        aiActionCooldown = 0.25;
+                        if (preset.smartSpike) {
+                            const bestSpike = chooseBestAiSpike(preset);
+                            if (bestSpike) {
+                                aiSpikeMoveDir = bestSpike.h;
+                                aiSpikeAimVertical = bestSpike.v;
+                                tryAction(rightCat, bestSpike.h);
+                                aiSpikeCooldown = 0.24;
+                            } else {
+                                // 所有殺球角度都過不了網時，不盲目扣殺避免掛網自爆
+                                aiSpikeCooldown = 0.14;
+                            }
+                        } else {
+                            aiSpikeMoveDir = -1;
+                            aiSpikeAimVertical = ball.x < netX + 160 ? 1 : -1;
+                            tryAction(rightCat, -1);
+                            aiSpikeCooldown = 0.25;
+                        }
+                    } else {
+                        aiSpikeCooldown = 0.16;
                     }
                 }
 
-                // 低球快落地且來不及走到時撲球救球
-                const needsDive =
+                // 4. 撲球救球：預測落點在右場且走路來不及時，朝正確落點方向撲球
+                if (
                     rightCat.grounded &&
                     rightCat.diveTimer <= 0 &&
-                    ball.x > netX + 15 &&
-                    ball.y > groundY - 128 &&
-                    ball.velocityY > 135 &&
-                    Math.abs(ball.x - rightCat.x) > 58 &&
-                    Math.abs(ball.x - rightCat.x) < 165 &&
-                    aiActionCooldown <= 0;
+                    aiDiveCooldown <= 0
+                ) {
+                    let shouldDive = false;
+                    let diveDir = -1;
 
-                if (needsDive && Math.random() < preset.diveChance) {
-                    const diveDir = ball.x < rightCat.x ? -1 : 1;
-                    tryAction(rightCat, diveDir);
-                    aiActionCooldown = 0.45;
+                    if (preset.smartPrediction) {
+                        const reachDist = Math.abs(
+                            prediction.landX - rightCat.x
+                        );
+                        const walkReach =
+                            moveSpeed *
+                                preset.speedScale *
+                                prediction.timeToLand +
+                            38;
+                        if (
+                            prediction.landSide === "right" &&
+                            prediction.timeToLand <= 0.36 &&
+                            reachDist > walkReach &&
+                            reachDist <= 198
+                        ) {
+                            shouldDive = true;
+                            diveDir = prediction.landX < rightCat.x ? -1 : 1;
+                        }
+                    } else {
+                        const needsDive =
+                            ball.x > netX + 15 &&
+                            ball.y > groundY - 128 &&
+                            ball.velocityY > 135 &&
+                            Math.abs(ball.x - rightCat.x) > 58 &&
+                            Math.abs(ball.x - rightCat.x) < 165;
+                        if (needsDive) {
+                            shouldDive = true;
+                            diveDir = ball.x < rightCat.x ? -1 : 1;
+                        }
+                    }
+
+                    if (shouldDive) {
+                        if (Math.random() < preset.diveChance) {
+                            tryAction(rightCat, diveDir);
+                            aiDiveCooldown = 0.42;
+                        } else {
+                            aiDiveCooldown = 0.16;
+                        }
+                    }
                 }
             }
 
+            const effectiveMoveDir =
+                !rightCat.grounded && rightCat.spikeWindow > 0
+                    ? aiSpikeMoveDir
+                    : moveDir;
+            const effectiveAimVertical =
+                !rightCat.grounded && rightCat.spikeWindow > 0
+                    ? aiSpikeAimVertical
+                    : 0;
+
             return {
                 moveDir,
-                aimVertical,
+                effectiveMoveDir,
+                aimVertical: effectiveAimVertical,
                 speedMultiplier: preset.speedScale
             };
         }
@@ -1044,38 +1505,11 @@ window.MiniArcadeGames.honeyCatVolleyball = {
 
         function executeSpike(cat, horizontalInput, verticalAim) {
             const forwardDir = cat.side === "left" ? 1 : -1;
-            let vx;
-            let vy;
-
-            if (horizontalInput === forwardDir && verticalAim > 0) {
-                // 前 + 下：超急墜直線扣殺
-                vx = forwardDir * 680;
-                vy = 325;
-            } else if (horizontalInput === forwardDir && verticalAim < 0) {
-                // 前 + 上：高速長距離平飛扣殺
-                vx = forwardDir * 725;
-                vy = -190;
-            } else if (horizontalInput === forwardDir) {
-                // 前：經典斜下強力殺球
-                vx = forwardDir * 745;
-                vy = 140;
-            } else if (verticalAim > 0) {
-                // 下：近網急墜吊球
-                vx = forwardDir * 335;
-                vy = 295;
-            } else if (verticalAim < 0) {
-                // 上：高速深遠吊高球
-                vx = forwardDir * 445;
-                vy = -345;
-            } else if (horizontalInput === -forwardDir) {
-                // 後：穩健長抽解圍
-                vx = forwardDir * 520;
-                vy = -240;
-            } else {
-                // 無方向：均衡平快扣殺
-                vx = forwardDir * 665;
-                vy = 55;
-            }
+            const { vx, vy } = getSpikeVelocity(
+                cat.side,
+                horizontalInput,
+                verticalAim
+            );
 
             ball.velocityX = vx;
             ball.velocityY = vy;
@@ -1273,15 +1707,18 @@ window.MiniArcadeGames.honeyCatVolleyball = {
             const leftAim = getLeftVerticalAim();
 
             let rightMove = 0;
+            let rightSpikeMove = 0;
             let rightAim = 0;
             let rightSpeedMultiplier = 1;
 
             if (gameMode === "pvp") {
                 rightMove = getRightHorizontalInput();
+                rightSpikeMove = rightMove;
                 rightAim = getRightVerticalAim();
             } else {
                 const aiControl = computeAiControl(deltaSeconds);
                 rightMove = aiControl.moveDir;
+                rightSpikeMove = aiControl.effectiveMoveDir;
                 rightAim = aiControl.aimVertical;
                 rightSpeedMultiplier = aiControl.speedMultiplier;
             }
@@ -1321,7 +1758,13 @@ window.MiniArcadeGames.honeyCatVolleyball = {
             if (rallyState === "pointScored") {
                 // 得分瞬間短暫慢動作彈跳（致敬皮卡丘打排球）
                 const slowDt = deltaSeconds * 0.45;
-                updateBallSubstep(slowDt, leftMove, leftAim, rightMove, rightAim);
+                updateBallSubstep(
+                    slowDt,
+                    leftMove,
+                    leftAim,
+                    rightSpikeMove,
+                    rightAim
+                );
                 rallyTimer -= deltaSeconds;
 
                 if (rallyTimer <= 0) {
@@ -1334,7 +1777,13 @@ window.MiniArcadeGames.honeyCatVolleyball = {
             const stepDt = deltaSeconds / subSteps;
 
             for (let index = 0; index < subSteps; index++) {
-                updateBallSubstep(stepDt, leftMove, leftAim, rightMove, rightAim);
+                updateBallSubstep(
+                    stepDt,
+                    leftMove,
+                    leftAim,
+                    rightSpikeMove,
+                    rightAim
+                );
                 if (rallyState !== "playing") {
                     break;
                 }
