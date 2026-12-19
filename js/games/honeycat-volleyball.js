@@ -24,10 +24,10 @@ window.MiniArcadeGames.honeyCatVolleyball = {
     tags: ["單人 / 雙人", "觸控友善"],
 
     instructions: `
-        <p><strong>遊戲目標</strong></p>
+        <p><strong>遊戲目標與規則</strong></p>
 
         <p>
-            讓蜂蜜排球落在對手的沙灘場地即可得分。
+            讓蜂蜜排球落在對手的沙灘場地，或迫使對手<strong>單邊連擊超過 3 次（四觸犯規）</strong>即可得分。
             可選擇單人對戰電腦（超簡單 / 輕鬆 / 標準 / 挑戰 / 極限）或本機雙人同樂，
             先達到目標分數（5 / 10 / 15 分）的一方獲勝。
         </p>
@@ -38,7 +38,8 @@ window.MiniArcadeGames.honeyCatVolleyball = {
             <li>← / → 或 A / D：左右移動</li>
             <li>↑ 或 W：跳躍</li>
             <li>空白鍵 / Enter / Z / F：地面按為「撲球救球」，空中按為「殺球」</li>
-            <li>空中殺球時搭配方向鍵（前、上、下）可控制扣球角度與落點</li>
+            <li>空中殺球搭配方向鍵：前+下急墜直線、前斜下強殺、前+上平飛深殺、下網前輕吊、上過頂長吊、後解圍高吊</li>
+            <li><strong>進階技巧（破解極限電腦）</strong>：在跳躍最高點殺球可觸發「暴扣」；網前起跳可騙出電腦攔網再吊後場；善用打牆反彈、擦網球與逼迫對手撲球後的硬直補刀！</li>
             <li>P：暫停 / 繼續</li>
         </ul>
 
@@ -53,7 +54,7 @@ window.MiniArcadeGames.honeyCatVolleyball = {
 
         <p>
             單人模式可使用分組觸控按鍵（直向位於球場下方，橫向分布於球場左右兩側）：
-            左側控制左右移動，右側控制跳躍與「撲 / 殺」，支援同時按住方向與跳躍／殺球。
+            左側控制左右移動，右側控制跳躍與「撲 / 殺」，支援同時按住方向與跳躍／殺球（空中按後+殺可過頂長吊，前+殺為強力斜殺）。
             雙人同樂建議使用電腦鍵盤遊玩。
         </p>
     `,
@@ -66,10 +67,11 @@ window.MiniArcadeGames.honeyCatVolleyball = {
 
         if (isEn) {
             return `
-        <p><strong>Objective</strong></p>
+        <p><strong>Objective &amp; Rules</strong></p>
 
         <p>
-            Land the honey volleyball on your opponent's side of the beach court to score.
+            Land the honey volleyball on your opponent's beach court—or force a <strong>4-hit foul</strong>
+            (max 3 consecutive touches per side)—to score.
             Play solo against the CPU (Super Easy / Easy / Normal / Hard / Master) or local 2-player versus;
             first to reach the target score (5 / 10 / 15 points) wins.
         </p>
@@ -80,7 +82,8 @@ window.MiniArcadeGames.honeyCatVolleyball = {
             <li>← / → or A / D: Move left / right</li>
             <li>↑ or W: Jump</li>
             <li>Space / Enter / Z / F: Dive on the ground, Spike in mid-air</li>
-            <li>Hold directional keys (forward, up, down) while spiking to aim your shot</li>
+            <li>Hold directional keys while spiking: Forward+Down steep smash, Forward power spike, Forward+Up deep flat spike, Down net drop, Up high lob, Back defensive lob</li>
+            <li><strong>Pro Tips (Beating Master CPU)</strong>: Spike near your jump peak for a <em>Power Spike</em>; bait the CPU's net block then lob deep; use wall-bank shots, net-cord tips, and punish dive recovery lag!</li>
             <li>P: Pause / Resume</li>
         </ul>
 
@@ -95,7 +98,7 @@ window.MiniArcadeGames.honeyCatVolleyball = {
 
         <p>
             In 1P mode, use the grouped touch buttons (below the court in portrait, or split on both sides in landscape):
-            left side moves, right side jumps and dives/spikes (supports simultaneous move + jump/spike).
+            left side moves, right side jumps and dives/spikes (hold Back + Spike in mid-air to lob, Forward + Spike to smash).
             Local 2P mode is recommended on a keyboard.
         </p>
     `;
@@ -119,25 +122,27 @@ window.MiniArcadeGames.honeyCatVolleyball = {
         const TARGET_SCORE_SETTING =
             "miniArcade_honeyCatVolleyball_targetScore";
 
-        const worldWidth = 820;
+        // 加寬球場比例（920x500），拉開網前、中場與後場的戰術空間，讓前後調動與斜線殺球能真正撕開防線
+        const worldWidth = 920;
         const worldHeight = 500;
         const groundY = 428;
         const netX = worldWidth / 2;
         const netHalfWidth = 7;
-        const netTopY = 266;
+        const netTopY = 292;
         const wallPadding = 10;
 
-        const catRadius = 31;
-        const catGravity = 1650;
-        const moveSpeed = 325;
-        const jumpVelocity = -675;
-        const diveDuration = 0.36;
+        const catRadius = 29;
+        const catGravity = 1780;
+        const moveSpeed = 285;
+        const jumpVelocity = -745;
+        const diveDuration = 0.48;
         const diveActiveTime = 0.24;
-        const diveSpeed = 570;
+        const diveSpeed = 520;
 
-        const ballRadius = 24;
-        const ballGravity = 760;
-        const maxBallSpeed = 880;
+        const ballRadius = 23;
+        const ballGravity = 940;
+        const baseMaxBallSpeed = 1080;
+        const maxTouchesPerSide = 3;
         const servePauseDuration = 0.55;
         const scorePauseDuration = 1.25;
 
@@ -145,9 +150,11 @@ window.MiniArcadeGames.honeyCatVolleyball = {
             superEasy: {
                 label: "超簡單",
                 labelEn: "Super Easy",
-                speedScale: 0.44,
+                speedScale: 0.46,
                 reactionInterval: 0.42,
-                errorRange: 105,
+                perceptionDelay: 0.34,
+                diveRecoveryDelay: 0.34,
+                errorRange: 108,
                 jumpChance: 0.05,
                 spikeChance: 0,
                 diveChance: 0,
@@ -157,75 +164,92 @@ window.MiniArcadeGames.honeyCatVolleyball = {
                 aimAtWeakSpot: false,
                 netBlock: false,
                 jumpServe: false,
-                dynamicDefense: false
+                dynamicDefense: false,
+                predictBounces: false
             },
             easy: {
                 label: "輕鬆",
                 labelEn: "Easy",
                 speedScale: 0.72,
-                reactionInterval: 0.18,
-                errorRange: 52,
+                reactionInterval: 0.2,
+                perceptionDelay: 0.24,
+                diveRecoveryDelay: 0.28,
+                errorRange: 54,
                 jumpChance: 0.45,
-                spikeChance: 0.2,
-                diveChance: 0.2,
+                spikeChance: 0.22,
+                diveChance: 0.22,
                 smartPrediction: false,
                 smartTiming: false,
                 smartSpike: false,
                 aimAtWeakSpot: false,
                 netBlock: false,
                 jumpServe: false,
-                dynamicDefense: false
+                dynamicDefense: false,
+                predictBounces: false
             },
             normal: {
                 label: "標準",
                 labelEn: "Normal",
-                speedScale: 0.9,
-                reactionInterval: 0.1,
-                errorRange: 24,
-                jumpChance: 0.83,
-                spikeChance: 0.58,
-                diveChance: 0.52,
+                speedScale: 0.8,
+                reactionInterval: 0.16,
+                perceptionDelay: 0.24,
+                diveRecoveryDelay: 0.26,
+                errorRange: 32,
+                jumpChance: 0.72,
+                spikeChance: 0.48,
+                diveChance: 0.42,
                 smartPrediction: true,
                 smartTiming: true,
                 smartSpike: false,
                 aimAtWeakSpot: false,
                 netBlock: false,
+                netBlockChance: 0,
                 jumpServe: false,
-                dynamicDefense: false
+                dynamicDefense: false,
+                predictBounces: false
             },
             hard: {
                 label: "挑戰",
                 labelEn: "Hard",
-                speedScale: 1.02,
-                reactionInterval: 0.05,
-                errorRange: 8,
-                jumpChance: 0.96,
-                spikeChance: 0.9,
-                diveChance: 0.86,
+                speedScale: 0.9,
+                reactionInterval: 0.12,
+                perceptionDelay: 0.17,
+                diveRecoveryDelay: 0.22,
+                errorRange: 16,
+                jumpChance: 0.89,
+                spikeChance: 0.82,
+                diveChance: 0.74,
                 smartPrediction: true,
                 smartTiming: true,
                 smartSpike: true,
                 aimAtWeakSpot: false,
                 netBlock: false,
+                netBlockChance: 0,
                 jumpServe: false,
-                dynamicDefense: true
+                dynamicDefense: true,
+                predictBounces: false
             },
             master: {
                 label: "極限",
                 labelEn: "Master",
-                speedScale: 1.06,
-                reactionInterval: 0.025,
-                errorRange: 0,
-                jumpChance: 1,
-                spikeChance: 1,
-                diveChance: 1,
+                // 頂尖人類選手等級的反應與體能：強攻精準、懂攔網與調動，但存在真實反應延遲、撲球硬直與騙跳破綻
+                speedScale: 0.96,
+                reactionInterval: 0.095,
+                perceptionDelay: 0.135,
+                diveRecoveryDelay: 0.21,
+                errorRange: 10,
+                jumpChance: 0.96,
+                spikeChance: 0.94,
+                diveChance: 0.88,
                 smartPrediction: true,
                 smartTiming: true,
                 smartSpike: true,
                 aimAtWeakSpot: true,
                 netBlock: true,
+                netBlockChance: 0.72,
                 jumpServe: true,
-                dynamicDefense: true
+                dynamicDefense: true,
+                predictBounces: false
             }
         };
 
@@ -394,6 +418,7 @@ window.MiniArcadeGames.honeyCatVolleyball = {
         const buttonBindings = [];
         const particles = [];
         const ballTrail = [];
+        const callouts = [];
 
         let leftScore = 0;
         let rightScore = 0;
@@ -405,6 +430,11 @@ window.MiniArcadeGames.honeyCatVolleyball = {
         let shakeTimer = 0;
         let sceneTime = 0;
 
+        // 三觸規則與來回加速氣勢
+        let sideTouchOwner = null;
+        let sideTouchCount = 0;
+        let rallyExchangeCount = 0;
+
         let paused = false;
         let matchOver = false;
         let destroyed = false;
@@ -412,11 +442,14 @@ window.MiniArcadeGames.honeyCatVolleyball = {
         let previousFrameTime = null;
 
         let aiDecisionTimer = 0;
-        let aiTargetX = 615;
+        let aiPerceptionTimer = 0;
+        let aiDiveRecoveryTimer = 0;
+        let aiTargetX = worldWidth - 205;
         let aiErrorOffset = 0;
         let aiJumpCooldown = 0;
         let aiSpikeCooldown = 0;
         let aiDiveCooldown = 0;
+        let aiBlockCooldown = 0;
         let aiSpikeMoveDir = 0;
         let aiSpikeAimVertical = 0;
         let aiLastBallTouch = null;
@@ -430,7 +463,7 @@ window.MiniArcadeGames.honeyCatVolleyball = {
             const isLeft = side === "left";
             return {
                 side,
-                x: isLeft ? 185 : worldWidth - 185,
+                x: isLeft ? 205 : worldWidth - 205,
                 y: groundY - catRadius,
                 velocityX: 0,
                 velocityY: 0,
@@ -449,15 +482,21 @@ window.MiniArcadeGames.honeyCatVolleyball = {
 
         function createBall(serveFrom) {
             return {
-                x: serveFrom === "left" ? 185 : worldWidth - 185,
+                x: serveFrom === "left" ? 205 : worldWidth - 205,
                 y: 112,
                 velocityX: 0,
                 velocityY: 0,
                 angle: 0,
                 spin: 0,
                 spiked: false,
+                powerSpiked: false,
                 lastTouchedBy: null
             };
+        }
+
+        function getCurrentMaxBallSpeed() {
+            const tempoBoost = 1 + Math.min(rallyExchangeCount, 6) * 0.032;
+            return baseMaxBallSpeed * tempoBoost;
         }
 
         function isDarkTheme() {
@@ -589,6 +628,28 @@ window.MiniArcadeGames.honeyCatVolleyball = {
             });
         }
 
+        function spawnCallout(x, y, text, color = "#f4972a") {
+            callouts.push({
+                x: clamp(x, 76, worldWidth - 76),
+                y: clamp(y, 70, groundY - 36),
+                text,
+                color,
+                life: 0.85,
+                maxLife: 0.85
+            });
+        }
+
+        function updateCallouts(deltaSeconds) {
+            for (let index = callouts.length - 1; index >= 0; index--) {
+                const item = callouts[index];
+                item.life -= deltaSeconds;
+                item.y -= 34 * deltaSeconds;
+                if (item.life <= 0) {
+                    callouts.splice(index, 1);
+                }
+            }
+        }
+
         function updateParticles(deltaSeconds) {
             for (let index = particles.length - 1; index >= 0; index--) {
                 const particle = particles[index];
@@ -605,6 +666,7 @@ window.MiniArcadeGames.honeyCatVolleyball = {
                     particle.y += particle.vy * deltaSeconds;
                 }
             }
+            updateCallouts(deltaSeconds);
         }
 
         /* =========================================
@@ -639,8 +701,8 @@ window.MiniArcadeGames.honeyCatVolleyball = {
             }
 
             return isEn()
-                ? "Arrow keys or WASD to move & jump, Space / Enter to dive and spike!"
-                : "方向鍵或 WASD 移動跳躍，空白鍵／Enter 撲球與殺球！";
+                ? "Arrow keys or WASD to move & jump, Space / Enter to dive and spike (max 3 hits per side)!"
+                : "方向鍵或 WASD 移動跳躍，空白鍵／Enter 撲球與殺球（單邊最多 3 觸）！";
         }
 
         function resetRally(serveFrom) {
@@ -652,12 +714,18 @@ window.MiniArcadeGames.honeyCatVolleyball = {
             rallyState = "serving";
             rallyTimer = servePauseDuration;
             lastPointWinner = null;
+            sideTouchOwner = null;
+            sideTouchCount = 0;
+            rallyExchangeCount = 0;
             aiDecisionTimer = 0.08;
-            aiTargetX = worldWidth - 185;
+            aiPerceptionTimer = 0;
+            aiDiveRecoveryTimer = 0;
+            aiTargetX = worldWidth - 205;
             aiErrorOffset = 0;
             aiJumpCooldown = 0;
             aiSpikeCooldown = 0;
             aiDiveCooldown = 0;
+            aiBlockCooldown = 0;
             aiSpikeMoveDir = 0;
             aiSpikeAimVertical = 0;
             aiLastBallTouch = null;
@@ -682,6 +750,7 @@ window.MiniArcadeGames.honeyCatVolleyball = {
             hitStopTimer = 0;
             shakeTimer = 0;
             particles.length = 0;
+            callouts.length = 0;
             api.markGameInProgress?.();
             api.updateScore(0);
             resetRally("left");
@@ -690,7 +759,7 @@ window.MiniArcadeGames.honeyCatVolleyball = {
             startAnimation();
         }
 
-        function awardPoint(winner) {
+        function awardPoint(winner, reason = "ground") {
             if (rallyState !== "playing" || matchOver) {
                 return;
             }
@@ -709,14 +778,32 @@ window.MiniArcadeGames.honeyCatVolleyball = {
                 leftCat.mood = "dizzy";
             }
 
-            ball.y = groundY - ballRadius;
-            ball.velocityY = -Math.max(210, Math.abs(ball.velocityY) * 0.45);
-            ball.velocityX *= 0.42;
+            if (reason === "fourHits") {
+                ball.velocityY = -220;
+                ball.velocityX *= 0.35;
+                spawnCallout(
+                    ball.x,
+                    ball.y - 24,
+                    isEn() ? "4-HIT FOUL!" : "四觸犯規！",
+                    "#e45735"
+                );
+            } else {
+                ball.y = groundY - ballRadius;
+                ball.velocityY = -Math.max(210, Math.abs(ball.velocityY) * 0.45);
+                ball.velocityX *= 0.42;
+            }
             ball.spiked = false;
+            ball.powerSpiked = false;
             shakeTimer = 0.16;
 
-            spawnImpactRing(ball.x, groundY - 4, "#f4a93b", 44);
-            spawnParticles(ball.x, groundY - 4, 12, {
+            const ringY = reason === "fourHits" ? ball.y : groundY - 4;
+            spawnImpactRing(
+                ball.x,
+                ringY,
+                reason === "fourHits" ? "#e45735" : "#f4a93b",
+                44
+            );
+            spawnParticles(ball.x, ringY, 12, {
                 minAngle: -Math.PI + 0.25,
                 maxAngle: -0.25,
                 minSpeed: 80,
@@ -772,9 +859,15 @@ window.MiniArcadeGames.honeyCatVolleyball = {
                     : gameMode === "cpu"
                         ? (isEn() ? "CPU Calico" : "電腦三花")
                         : (isEn() ? "2P Caramel" : "2P 焦糖貓");
-            statusElement.textContent = isEn()
-                ? `${scorerName} scores! (${leftScore} : ${rightScore})`
-                : `${scorerName}得分！（${leftScore} : ${rightScore}）`;
+            if (reason === "fourHits") {
+                statusElement.textContent = isEn()
+                    ? `4-hit foul! ${scorerName} scores! (${leftScore} : ${rightScore})`
+                    : `四觸犯規！${scorerName}得分！（${leftScore} : ${rightScore}）`;
+            } else {
+                statusElement.textContent = isEn()
+                    ? `${scorerName} scores! (${leftScore} : ${rightScore})`
+                    : `${scorerName}得分！（${leftScore} : ${rightScore}）`;
+            }
         }
 
         /* =========================================
@@ -914,44 +1007,59 @@ window.MiniArcadeGames.honeyCatVolleyball = {
            電腦 AI（軌跡預測 + 撲球 + 殺球）
            ========================================= */
 
-        function getSpikeVelocity(side, horizontalInput, verticalAim) {
+        function getSpikeVelocity(
+            side,
+            horizontalInput,
+            verticalAim,
+            powerScale = 1
+        ) {
             const forwardDir = side === "left" ? 1 : -1;
+            let vx;
+            let vy;
 
             if (horizontalInput === forwardDir && verticalAim > 0) {
-                // 前 + 下：超急墜直線扣殺
-                return { vx: forwardDir * 680, vy: 325 };
-            }
-            if (horizontalInput === forwardDir && verticalAim < 0) {
-                // 前 + 上：高速長距離平飛扣殺
-                return { vx: forwardDir * 725, vy: -190 };
-            }
-            if (horizontalInput === forwardDir) {
-                // 前：經典斜下強力殺球
-                return { vx: forwardDir * 745, vy: 140 };
-            }
-            if (verticalAim > 0) {
-                // 下：近網急墜吊球
-                return { vx: forwardDir * 335, vy: 295 };
-            }
-            if (verticalAim < 0) {
-                // 上：高速深遠吊高球
-                return { vx: forwardDir * 445, vy: -345 };
-            }
-            if (horizontalInput === -forwardDir) {
-                // 後：穩健長抽解圍
-                return { vx: forwardDir * 520, vy: -240 };
+                // 前 + 下：超急墜直線扣殺（專打對手網前空檔）
+                vx = forwardDir * 680;
+                vy = 320;
+            } else if (horizontalInput === forwardDir && verticalAim < 0) {
+                // 前 + 上：高速長距離平飛扣殺（直攻底線或打牆反彈）
+                vx = forwardDir * 940;
+                vy = -210;
+            } else if (horizontalInput === forwardDir) {
+                // 前：經典斜下強力殺球（高速直插後場死角）
+                vx = forwardDir * 880;
+                vy = 120;
+            } else if (verticalAim > 0) {
+                // 下：近網輕吊（輕挑過網頂急墜，專破退防後場的對手）
+                vx = forwardDir * 285;
+                vy = -65;
+            } else if (verticalAim < 0) {
+                // 上：過頂深遠吊高球（專破網前攔網與前壓防守）
+                vx = forwardDir * 520;
+                vy = -440;
+            } else if (horizontalInput === -forwardDir) {
+                // 後：高弧線解圍／過頂長吊（行動裝置也能單靠後+殺吊後場）
+                vx = forwardDir * 560;
+                vy = -355;
+            } else {
+                // 無方向：均衡平快扣殺
+                vx = forwardDir * 785;
+                vy = 30;
             }
 
-            // 無方向：均衡平快扣殺
-            return { vx: forwardDir * 665, vy: 55 };
+            return {
+                vx: vx * powerScale,
+                vy: vy * (vy > 0 ? powerScale : 1 + (powerScale - 1) * 0.45)
+            };
         }
 
         function stepSimulatedBall(sim, stepDt) {
             sim.vy += ballGravity * stepDt;
 
+            const currentMaxSpeed = getCurrentMaxBallSpeed();
             const speed = Math.hypot(sim.vx, sim.vy);
-            if (speed > maxBallSpeed) {
-                const scale = maxBallSpeed / speed;
+            if (speed > currentMaxSpeed) {
+                const scale = currentMaxSpeed / speed;
                 sim.vx *= scale;
                 sim.vy *= scale;
             }
@@ -962,9 +1070,11 @@ window.MiniArcadeGames.honeyCatVolleyball = {
             if (sim.x < ballRadius) {
                 sim.x = ballRadius;
                 sim.vx = Math.abs(sim.vx) * 0.94;
+                sim.hitWall = true;
             } else if (sim.x > worldWidth - ballRadius) {
                 sim.x = worldWidth - ballRadius;
                 sim.vx = -Math.abs(sim.vx) * 0.94;
+                sim.hitWall = true;
             }
 
             if (sim.y < ballRadius) {
@@ -1012,13 +1122,15 @@ window.MiniArcadeGames.honeyCatVolleyball = {
             }
         }
 
-        function predictBallTrajectory() {
+        function predictBallTrajectory(options = {}) {
+            const stopOnBounce = Boolean(options.stopOnBounce);
             const sim = {
                 x: ball.x,
                 y: ball.y,
                 vx: ball.velocityX,
                 vy: ball.velocityY,
-                hitNet: false
+                hitNet: false,
+                hitWall: false
             };
             const step = 0.016;
             let reachFloor60X = null;
@@ -1027,9 +1139,24 @@ window.MiniArcadeGames.honeyCatVolleyball = {
             const samples = [];
             let time = 0;
 
-            for (let stepIndex = 0; stepIndex < 200; stepIndex++) {
+            for (let stepIndex = 0; stepIndex < 210; stepIndex++) {
                 stepSimulatedBall(sim, step);
                 time += step;
+
+                if (stopOnBounce && (sim.hitWall || sim.hitNet)) {
+                    // 人類無法在球還沒撞牆／擦網前精準預知反彈後落點：AI 只先依撞擊點預判，真正反彈後再重新反應
+                    return {
+                        landX: sim.x,
+                        timeToLand: time + Math.max(0.12, (groundY - sim.y) / 680),
+                        landSide: sim.x < netX ? "left" : "right",
+                        reachFloor60X: reachFloor60X ?? sim.x,
+                        reachFloor60Time: reachFloor60Time ?? time,
+                        firstRightIntercept,
+                        samples,
+                        willHitNet: sim.hitNet,
+                        willHitWall: sim.hitWall
+                    };
+                }
 
                 if (time <= 0.62) {
                     samples.push({
@@ -1048,7 +1175,7 @@ window.MiniArcadeGames.honeyCatVolleyball = {
                     sim.y >= 175 &&
                     sim.y <= 296 &&
                     sim.vy > -180 &&
-                    Math.abs(sim.vx) < 480
+                    Math.abs(sim.vx) < 490
                 ) {
                     firstRightIntercept = {
                         x: sim.x,
@@ -1071,7 +1198,8 @@ window.MiniArcadeGames.honeyCatVolleyball = {
                         reachFloor60Time: reachFloor60Time ?? time,
                         firstRightIntercept,
                         samples,
-                        willHitNet: sim.hitNet
+                        willHitNet: sim.hitNet,
+                        willHitWall: sim.hitWall
                     };
                 }
             }
@@ -1084,7 +1212,8 @@ window.MiniArcadeGames.honeyCatVolleyball = {
                 reachFloor60Time: reachFloor60Time ?? time,
                 firstRightIntercept,
                 samples,
-                willHitNet: sim.hitNet
+                willHitNet: sim.hitNet,
+                willHitWall: sim.hitWall
             };
         }
 
@@ -1099,7 +1228,8 @@ window.MiniArcadeGames.honeyCatVolleyball = {
                 y: ball.y,
                 vx,
                 vy,
-                hitNet: false
+                hitNet: false,
+                hitWall: false
             };
             const step = 0.016;
             let time = 0;
@@ -1147,12 +1277,14 @@ window.MiniArcadeGames.honeyCatVolleyball = {
 
                 if (preset.aimAtWeakSpot) {
                     const distFromPlayer = Math.abs(outcome.landX - leftCat.x);
-                    score += distFromPlayer * 1.15;
-                    score -= outcome.timeToLand * 120;
+                    score += distFromPlayer * 1.1;
+                    score -= outcome.timeToLand * 115;
                     // 貼近邊線或網前空檔加分
-                    if (outcome.landX < 95 || outcome.landX > netX - 115) {
-                        score += 24;
+                    if (outcome.landX < 105 || outcome.landX > netX - 115) {
+                        score += 22;
                     }
+                    // 微量隨機變化，避免每次完全機械重複
+                    score += (Math.random() - 0.5) * 18;
                 } else {
                     // 挑戰難度：避開掛網並偏好較快、較有攻擊性的扣球
                     score -= outcome.timeToLand * 135;
@@ -1219,12 +1351,28 @@ window.MiniArcadeGames.honeyCatVolleyball = {
             return false;
         }
 
+        function triggerAiPerceptionLag(multiplier = 1) {
+            if (gameMode !== "cpu") {
+                return;
+            }
+            const preset = difficultyPresets[difficulty];
+            const delay = preset.perceptionDelay * multiplier;
+            aiPerceptionTimer = Math.max(aiPerceptionTimer, delay);
+            aiDecisionTimer = Math.max(aiDecisionTimer, delay * 0.65);
+        }
+
         function computeAiControl(deltaSeconds) {
             const preset = difficultyPresets[difficulty];
             aiDecisionTimer -= deltaSeconds;
+            aiPerceptionTimer = Math.max(0, aiPerceptionTimer - deltaSeconds);
+            aiDiveRecoveryTimer = Math.max(
+                0,
+                aiDiveRecoveryTimer - deltaSeconds
+            );
             aiJumpCooldown = Math.max(0, aiJumpCooldown - deltaSeconds);
             aiSpikeCooldown = Math.max(0, aiSpikeCooldown - deltaSeconds);
             aiDiveCooldown = Math.max(0, aiDiveCooldown - deltaSeconds);
+            aiBlockCooldown = Math.max(0, aiBlockCooldown - deltaSeconds);
 
             const ballVxSign = Math.sign(ball.velocityX);
             if (
@@ -1237,7 +1385,9 @@ window.MiniArcadeGames.honeyCatVolleyball = {
                     (Math.random() * 2 - 1) * preset.errorRange;
             }
 
-            const prediction = predictBallTrajectory();
+            const prediction = predictBallTrajectory({
+                stopOnBounce: !preset.predictBounces
+            });
             const bounds = getCourtBounds("right");
             const ballComingToRight = preset.smartPrediction
                 ? prediction.landSide === "right" ||
@@ -1247,9 +1397,10 @@ window.MiniArcadeGames.honeyCatVolleyball = {
 
             const canInterceptInAir =
                 preset.smartTiming &&
+                aiPerceptionTimer <= 0 &&
                 canJumpHitBall(prediction, preset.speedScale);
 
-            if (aiDecisionTimer <= 0) {
+            if (aiDecisionTimer <= 0 && aiPerceptionTimer <= 0) {
                 aiDecisionTimer = preset.reactionInterval;
                 if (!preset.smartPrediction) {
                     aiErrorOffset =
@@ -1273,14 +1424,20 @@ window.MiniArcadeGames.honeyCatVolleyball = {
                         ? intercept.x
                         : prediction.reachFloor60X;
 
-                    let strikeOffset = baseX < netX + 95 ? 24 : 15;
-                    // 右牆死角自救：站到球偏右側往中場墊高，避免把球撞進死角
+                    let strikeOffset = baseX < netX + 100 ? 24 : 15;
+                    // 若已累計 2 觸（最後一觸），刻意站到球更右側確保把球送過網，避免四觸犯規
                     if (
+                        sideTouchOwner === "right" &&
+                        sideTouchCount >= maxTouchesPerSide - 1
+                    ) {
+                        strikeOffset = 28;
+                    } else if (
                         preset.smartPrediction &&
-                        baseX > worldWidth - 65 &&
+                        baseX > worldWidth - 70 &&
                         prediction.timeToLand > 0.25
                     ) {
-                        strikeOffset = 20;
+                        // 右牆死角自救：站到球偏右側往中場墊高
+                        strikeOffset = 22;
                     }
 
                     aiTargetX = clamp(
@@ -1290,25 +1447,26 @@ window.MiniArcadeGames.honeyCatVolleyball = {
                     );
                 } else if (
                     preset.netBlock &&
+                    aiBlockCooldown <= 0 &&
                     !leftCat.grounded &&
-                    leftCat.x > netX - 140 &&
-                    ball.x > netX - 165 &&
+                    leftCat.x > netX - 155 &&
+                    ball.x > netX - 185 &&
                     ball.x < netX + 20 &&
-                    ball.y < 310
+                    ball.y < 318
                 ) {
-                    // 玩家網前起跳準備強攻時，提前靠網卡位封鎖
-                    aiTargetX = clamp(netX + 48, bounds.minX, bounds.maxX);
+                    // 玩家網前起跳準備強攻時，提前靠網卡位攔網（但也因此會留下後場空檔，可被假動作＋過頂吊球破解）
+                    aiTargetX = clamp(netX + 46, bounds.minX, bounds.maxX);
                 } else if (preset.dynamicDefense) {
-                    // 依玩家位置動態調整防守重心
-                    const playerNearNet = leftCat.x > netX - 145;
-                    const homeX = playerNearNet ? 558 : 616;
+                    // 依玩家位置動態調整防守重心：玩家壓網時 AI 前移防短球／斜殺（露出後場），玩家退後時 AI 退防（露出網前）
+                    const playerNearNet = leftCat.x > netX - 160;
+                    const homeX = playerNearNet ? netX + 168 : netX + 245;
                     aiTargetX = clamp(
                         homeX + aiErrorOffset * 0.35,
                         bounds.minX,
                         bounds.maxX
                     );
                 } else {
-                    aiTargetX = 612 + aiErrorOffset * 0.45;
+                    aiTargetX = netX + 220 + aiErrorOffset * 0.45;
                 }
             }
 
@@ -1317,12 +1475,15 @@ window.MiniArcadeGames.honeyCatVolleyball = {
                 ? rightCat.x + rightCat.velocityX * 0.05
                 : rightCat.x;
             const deltaX = aiTargetX - lookAheadX;
-            const stopDeadzone = preset.smartPrediction ? 6 : 10;
+            const stopDeadzone = preset.smartPrediction ? 7 : 10;
             let moveDir = 0;
 
             if (Math.abs(deltaX) > stopDeadzone) {
                 moveDir = deltaX > 0 ? 1 : -1;
             }
+
+            // 撲球起身的短暫緩速硬直，讓玩家能趁隙補刀
+            const recoveryScale = aiDiveRecoveryTimer > 0 ? 0.62 : 1;
 
             if (rightCat.grounded) {
                 aiSpikeMoveDir = 0;
@@ -1347,26 +1508,38 @@ window.MiniArcadeGames.honeyCatVolleyball = {
                     ball.y - rightCat.y
                 );
 
-                // 1. 網前封網起跳（僅在球仍位於左場網前時進行）
+                // 1. 網前封網起跳（可被人類假動作騙跳，起跳後需落地才能追後場吊球）
                 const shouldBlockNet =
                     preset.netBlock &&
                     rightCat.grounded &&
                     aiJumpCooldown <= 0 &&
+                    aiBlockCooldown <= 0 &&
+                    aiPerceptionTimer <= 0 &&
                     !leftCat.grounded &&
-                    leftCat.x > netX - 135 &&
-                    ball.x > netX - 150 &&
+                    leftCat.x > netX - 150 &&
+                    ball.x > netX - 170 &&
                     ball.x < netX - 4 &&
-                    ball.y < 295 &&
-                    Math.abs(rightCat.x - (netX + 48)) < 42;
+                    ball.y < 305 &&
+                    Math.abs(rightCat.x - (netX + 46)) < 48;
 
                 if (shouldBlockNet) {
-                    tryJump(rightCat);
-                    aiJumpCooldown = 0.28;
+                    if (Math.random() < (preset.netBlockChance ?? 0.65)) {
+                        tryJump(rightCat);
+                        aiJumpCooldown = 0.36;
+                        aiBlockCooldown = 0.85;
+                    } else {
+                        aiBlockCooldown = 0.32;
+                    }
                 }
 
                 // 2. 進攻起跳：高難度必須通過真實交會驗證，避免起跳躲球
                 let shouldJumpAttack = false;
-                if (rightCat.grounded && aiJumpCooldown <= 0) {
+                if (
+                    rightCat.grounded &&
+                    aiJumpCooldown <= 0 &&
+                    aiPerceptionTimer <= 0 &&
+                    aiDiveRecoveryTimer <= 0
+                ) {
                     if (preset.smartTiming) {
                         const intercept = prediction.firstRightIntercept;
                         if (
@@ -1392,9 +1565,9 @@ window.MiniArcadeGames.honeyCatVolleyball = {
                 if (shouldJumpAttack) {
                     if (Math.random() < preset.jumpChance) {
                         tryJump(rightCat);
-                        aiJumpCooldown = 0.26;
+                        aiJumpCooldown = 0.28;
                     } else {
-                        aiJumpCooldown = 0.14;
+                        aiJumpCooldown = 0.16;
                     }
                 }
 
@@ -1413,7 +1586,7 @@ window.MiniArcadeGames.honeyCatVolleyball = {
                                 aiSpikeMoveDir = bestSpike.h;
                                 aiSpikeAimVertical = bestSpike.v;
                                 tryAction(rightCat, bestSpike.h);
-                                aiSpikeCooldown = 0.24;
+                                aiSpikeCooldown = 0.26;
                             } else {
                                 // 所有殺球角度都過不了網時，不盲目扣殺避免掛網自爆
                                 aiSpikeCooldown = 0.14;
@@ -1433,7 +1606,8 @@ window.MiniArcadeGames.honeyCatVolleyball = {
                 if (
                     rightCat.grounded &&
                     rightCat.diveTimer <= 0 &&
-                    aiDiveCooldown <= 0
+                    aiDiveCooldown <= 0 &&
+                    aiPerceptionTimer <= 0
                 ) {
                     let shouldDive = false;
                     let diveDir = -1;
@@ -1446,12 +1620,12 @@ window.MiniArcadeGames.honeyCatVolleyball = {
                             moveSpeed *
                                 preset.speedScale *
                                 prediction.timeToLand +
-                            38;
+                            36;
                         if (
                             prediction.landSide === "right" &&
-                            prediction.timeToLand <= 0.36 &&
+                            prediction.timeToLand <= 0.34 &&
                             reachDist > walkReach &&
-                            reachDist <= 198
+                            reachDist <= 188
                         ) {
                             shouldDive = true;
                             diveDir = prediction.landX < rightCat.x ? -1 : 1;
@@ -1472,9 +1646,11 @@ window.MiniArcadeGames.honeyCatVolleyball = {
                     if (shouldDive) {
                         if (Math.random() < preset.diveChance) {
                             tryAction(rightCat, diveDir);
-                            aiDiveCooldown = 0.42;
+                            aiDiveCooldown = 0.56;
+                            aiDiveRecoveryTimer =
+                                diveDuration + preset.diveRecoveryDelay;
                         } else {
-                            aiDiveCooldown = 0.16;
+                            aiDiveCooldown = 0.18;
                         }
                     }
                 }
@@ -1493,7 +1669,7 @@ window.MiniArcadeGames.honeyCatVolleyball = {
                 moveDir,
                 effectiveMoveDir,
                 aimVertical: effectiveAimVertical,
-                speedMultiplier: preset.speedScale
+                speedMultiplier: preset.speedScale * recoveryScale
             };
         }
 
@@ -1621,22 +1797,55 @@ window.MiniArcadeGames.honeyCatVolleyball = {
                 }
 
                 ball.spiked = false;
+                ball.powerSpiked = false;
                 ball.spin = clamp(ball.velocityX * 0.025, -14, 14);
+                // 擦網變向會觸發 AI 真實反應延遲
+                triggerAiPerceptionLag(1.18);
             }
         }
 
+        function registerCatTouch(side) {
+            if (sideTouchOwner === side) {
+                sideTouchCount++;
+                if (sideTouchCount > maxTouchesPerSide) {
+                    awardPoint(side === "left" ? "right" : "left", "fourHits");
+                    return false;
+                }
+            } else {
+                if (sideTouchOwner !== null) {
+                    rallyExchangeCount++;
+                }
+                sideTouchOwner = side;
+                sideTouchCount = 1;
+            }
+            return true;
+        }
+
         function executeSpike(cat, horizontalInput, verticalAim) {
+            if (!registerCatTouch(cat.side)) {
+                return;
+            }
+
             const forwardDir = cat.side === "left" ? 1 : -1;
+            // 在跳躍最高點附近殺球觸發「暴扣」（Sweet-Spot Power Spike）
+            const isSweetSpot =
+                cat.y < groundY - 126 && Math.abs(cat.velocityY) < 235;
+            const powerScale = isSweetSpot ? 1.13 : 1;
             const { vx, vy } = getSpikeVelocity(
                 cat.side,
                 horizontalInput,
-                verticalAim
+                verticalAim,
+                powerScale
             );
 
-            ball.velocityX = vx;
+            // 前衝助跑可額外帶出少許球速
+            const runBonus = Math.max(0, cat.velocityX * forwardDir) * 0.14;
+
+            ball.velocityX = vx + forwardDir * runBonus;
             ball.velocityY = vy;
             ball.spiked = true;
-            ball.spin = forwardDir * 26;
+            ball.powerSpiked = isSweetSpot;
+            ball.spin = forwardDir * (isSweetSpot ? 32 : 26);
             ball.lastTouchedBy = cat.side;
 
             cat.spikeWindow = 0;
@@ -1644,19 +1853,39 @@ window.MiniArcadeGames.honeyCatVolleyball = {
             cat.hitCooldown = 0.16;
             cat.squash = -0.22;
 
-            hitStopTimer = 0.055;
-            shakeTimer = 0.14;
+            hitStopTimer = isSweetSpot ? 0.068 : 0.052;
+            shakeTimer = isSweetSpot ? 0.18 : 0.13;
 
-            spawnImpactRing(ball.x, ball.y, "#f5ae35", 50);
-            spawnParticles(ball.x, ball.y, 14, {
+            if (cat.side === "left") {
+                triggerAiPerceptionLag(isSweetSpot ? 1.25 : 1.0);
+            }
+
+            if (isSweetSpot) {
+                spawnCallout(
+                    ball.x,
+                    ball.y - 26,
+                    isEn() ? "POWER!" : "暴扣！",
+                    "#ee6c2b"
+                );
+            }
+
+            spawnImpactRing(
+                ball.x,
+                ball.y,
+                isSweetSpot ? "#ff6b2b" : "#f5ae35",
+                isSweetSpot ? 62 : 50
+            );
+            spawnParticles(ball.x, ball.y, isSweetSpot ? 20 : 14, {
                 minAngle: 0,
                 maxAngle: Math.PI * 2,
-                minSpeed: 120,
-                maxSpeed: 340,
+                minSpeed: isSweetSpot ? 150 : 120,
+                maxSpeed: isSweetSpot ? 390 : 340,
                 minSize: 3,
-                maxSize: 6.5,
-                colors: ["#ffd166", "#f4972a", "#fff7e0"],
-                life: 0.36,
+                maxSize: isSweetSpot ? 7.5 : 6.5,
+                colors: isSweetSpot
+                    ? ["#ff7b3b", "#ffd166", "#fff7e0"]
+                    : ["#ffd166", "#f4972a", "#fff7e0"],
+                life: 0.38,
                 gravity: 160
             });
         }
@@ -1693,6 +1922,10 @@ window.MiniArcadeGames.honeyCatVolleyball = {
                 return;
             }
 
+            if (!registerCatTouch(cat.side)) {
+                return;
+            }
+
             const nx = dist > 0.001 ? dx / dist : 0;
             const ny = dist > 0.001 ? dy / dist : -1;
             const overlap = minDistance - dist + 1;
@@ -1701,25 +1934,35 @@ window.MiniArcadeGames.honeyCatVolleyball = {
             ball.y += ny * overlap;
 
             const forwardDir = cat.side === "left" ? 1 : -1;
+            const wasSpiked = ball.spiked || ball.powerSpiked;
 
             if (isDiving) {
-                // 撲球救球：穩穩托高往網的方向飛
-                ball.velocityX = clamp(
-                    forwardDir * 245 + dx * 2.2,
-                    -390,
-                    390
-                );
-                ball.velocityY = -555;
+                // 撲球救球：若接的是對手強殺球，回球會較高且較短（受壓救球），給進攻方趁撲球硬直補刀的機會
+                if (wasSpiked) {
+                    ball.velocityX = clamp(
+                        forwardDir * 175 + dx * 1.9,
+                        -310,
+                        310
+                    );
+                    ball.velocityY = -650;
+                } else {
+                    ball.velocityX = clamp(
+                        forwardDir * 245 + dx * 2.2,
+                        -390,
+                        390
+                    );
+                    ball.velocityY = -620;
+                }
             } else {
                 const horizontalKick =
-                    nx * 335 + cat.velocityX * 0.45;
-                ball.velocityX = clamp(horizontalKick, -440, 440);
+                    nx * 340 + cat.velocityX * 0.45;
+                ball.velocityX = clamp(horizontalKick, -455, 455);
 
                 if (ny <= 0.35) {
                     // 正常頭頂／掌托擊球：保證清脆的拋物線高度
                     const upwardSpeed = Math.max(
-                        515,
-                        Math.min(625, Math.abs(ball.velocityY) * 0.78 + 250)
+                        575,
+                        Math.min(700, Math.abs(ball.velocityY) * 0.78 + 290)
                     );
                     ball.velocityY = -upwardSpeed;
                 } else {
@@ -1728,10 +1971,15 @@ window.MiniArcadeGames.honeyCatVolleyball = {
             }
 
             ball.spiked = false;
+            ball.powerSpiked = false;
             ball.spin = clamp(ball.velocityX * 0.032, -16, 16);
             ball.lastTouchedBy = cat.side;
             cat.hitCooldown = 0.095;
             cat.squash = 0.16;
+
+            if (cat.side === "left") {
+                triggerAiPerceptionLag(0.75);
+            }
 
             spawnParticles(
                 centerX + nx * effectiveCatRadius,
@@ -1754,9 +2002,10 @@ window.MiniArcadeGames.honeyCatVolleyball = {
         function updateBallSubstep(stepDt, leftMove, leftAim, rightMove, rightAim) {
             ball.velocityY += ballGravity * stepDt;
 
+            const currentMaxSpeed = getCurrentMaxBallSpeed();
             const speed = Math.hypot(ball.velocityX, ball.velocityY);
-            if (speed > maxBallSpeed) {
-                const scale = maxBallSpeed / speed;
+            if (speed > currentMaxSpeed) {
+                const scale = currentMaxSpeed / speed;
                 ball.velocityX *= scale;
                 ball.velocityY *= scale;
             }
@@ -1765,7 +2014,7 @@ window.MiniArcadeGames.honeyCatVolleyball = {
             ball.y += ball.velocityY * stepDt;
             ball.angle += ball.spin * stepDt;
 
-            // 左右牆面反彈
+            // 左右牆面反彈（右牆打板反彈會觸發 AI 真實反應延遲）
             if (ball.x < ballRadius) {
                 ball.x = ballRadius;
                 ball.velocityX = Math.abs(ball.velocityX) * 0.94;
@@ -1774,6 +2023,7 @@ window.MiniArcadeGames.honeyCatVolleyball = {
                 ball.x = worldWidth - ballRadius;
                 ball.velocityX = -Math.abs(ball.velocityX) * 0.94;
                 ball.spin = clamp(-ball.velocityY * 0.02, -14, 14);
+                triggerAiPerceptionLag(1.25);
             }
 
             // 天花板反彈
@@ -1786,7 +2036,13 @@ window.MiniArcadeGames.honeyCatVolleyball = {
 
             if (rallyState === "playing") {
                 resolveCatBallCollision(leftCat, leftMove, leftAim);
+                if (rallyState !== "playing") {
+                    return;
+                }
                 resolveCatBallCollision(rightCat, rightMove, rightAim);
+                if (rallyState !== "playing") {
+                    return;
+                }
 
                 if (ball.y + ballRadius >= groundY) {
                     awardPoint(ball.x < netX ? "right" : "left");
@@ -1999,7 +2255,7 @@ window.MiniArcadeGames.honeyCatVolleyball = {
             context.fillRect(0, 0, worldWidth, horizonY);
 
             // 太陽 / 黃昏夕陽
-            const sunX = 684;
+            const sunX = 768;
             const sunY = dark ? 114 : 84;
             const sunGlow = context.createRadialGradient(
                 sunX,
@@ -2096,6 +2352,12 @@ window.MiniArcadeGames.honeyCatVolleyball = {
                 : "rgba(255, 255, 255, 0.56)";
             context.fillRect(26, groundY + 12, worldWidth - 52, 3);
             context.fillRect(netX - 2, groundY + 4, 4, 48);
+            // 網前攻擊線（幫助判斷前排吊球與後場深殺空間）
+            context.fillStyle = dark
+                ? "rgba(255, 238, 210, 0.14)"
+                : "rgba(255, 255, 255, 0.4)";
+            context.fillRect(netX - 155, groundY + 5, 3, 24);
+            context.fillRect(netX + 152, groundY + 5, 3, 24);
 
             // 細微沙紋
             context.fillStyle = dark
@@ -2533,7 +2795,9 @@ window.MiniArcadeGames.honeyCatVolleyball = {
             // 殺球殘影軌跡
             ballTrail.forEach((point, index) => {
                 const ratio = (index + 1) / (ballTrail.length + 1);
-                context.fillStyle = `rgba(245, 174, 53, ${point.alpha * 0.45})`;
+                context.fillStyle = ball.powerSpiked
+                    ? `rgba(255, 112, 48, ${point.alpha * 0.52})`
+                    : `rgba(245, 174, 53, ${point.alpha * 0.45})`;
                 context.beginPath();
                 context.arc(
                     point.x,
@@ -2547,19 +2811,28 @@ window.MiniArcadeGames.honeyCatVolleyball = {
 
             // 殺球光暈
             if (ball.spiked) {
+                const glowRadius = ball.powerSpiked
+                    ? ballRadius * 1.9
+                    : ballRadius * 1.65;
                 const glow = context.createRadialGradient(
                     ball.x,
                     ball.y,
-                    ballRadius * 0.6,
+                    ballRadius * 0.55,
                     ball.x,
                     ball.y,
-                    ballRadius * 1.65
+                    glowRadius
                 );
-                glow.addColorStop(0, "rgba(255, 206, 86, 0.58)");
-                glow.addColorStop(1, "rgba(255, 176, 48, 0)");
+                if (ball.powerSpiked) {
+                    glow.addColorStop(0, "rgba(255, 126, 54, 0.72)");
+                    glow.addColorStop(0.55, "rgba(255, 198, 72, 0.36)");
+                    glow.addColorStop(1, "rgba(255, 110, 40, 0)");
+                } else {
+                    glow.addColorStop(0, "rgba(255, 206, 86, 0.58)");
+                    glow.addColorStop(1, "rgba(255, 176, 48, 0)");
+                }
                 context.fillStyle = glow;
                 context.beginPath();
-                context.arc(ball.x, ball.y, ballRadius * 1.65, 0, Math.PI * 2);
+                context.arc(ball.x, ball.y, glowRadius, 0, Math.PI * 2);
                 context.fill();
             }
 
@@ -2625,8 +2898,12 @@ window.MiniArcadeGames.honeyCatVolleyball = {
             // 外框
             context.beginPath();
             context.arc(ball.x, ball.y, ballRadius, 0, Math.PI * 2);
-            context.lineWidth = 2.2;
-            context.strokeStyle = ball.spiked ? "#d97914" : "#4b3628";
+            context.lineWidth = ball.powerSpiked ? 2.6 : 2.2;
+            context.strokeStyle = ball.powerSpiked
+                ? "#e04f1a"
+                : ball.spiked
+                    ? "#d97914"
+                    : "#4b3628";
             context.stroke();
 
             // 發球指示小箭頭
@@ -2672,6 +2949,25 @@ window.MiniArcadeGames.honeyCatVolleyball = {
                 context.fill();
                 context.globalAlpha = 1;
             });
+
+            // 浮動動作提示（暴扣！／四觸犯規！）
+            callouts.forEach(item => {
+                const alpha = clamp(item.life / item.maxLife, 0, 1);
+                context.save();
+                context.globalAlpha = Math.min(1, alpha * 1.4);
+                context.font =
+                    "800 16px -apple-system, BlinkMacSystemFont, sans-serif";
+                context.textAlign = "center";
+                context.textBaseline = "middle";
+                context.lineWidth = 4;
+                context.strokeStyle = isDarkTheme()
+                    ? "rgba(20, 24, 34, 0.85)"
+                    : "rgba(255, 255, 255, 0.92)";
+                context.strokeText(item.text, item.x, item.y);
+                context.fillStyle = item.color;
+                context.fillText(item.text, item.x, item.y);
+                context.restore();
+            });
         }
 
         function drawCanvasScoreboard() {
@@ -2714,6 +3010,25 @@ window.MiniArcadeGames.honeyCatVolleyball = {
                 context.fillText(String(score), x + width - 16, y + height / 2 + 0.5);
             }
 
+            function drawTouchDots(centerX, y, count, accentColor) {
+                const spacing = 13;
+                const startX = centerX - spacing;
+                for (let index = 0; index < maxTouchesPerSide; index++) {
+                    const active = index < count;
+                    const isWarning = active && count >= maxTouchesPerSide;
+                    context.beginPath();
+                    context.arc(startX + index * spacing, y, 4, 0, Math.PI * 2);
+                    context.fillStyle = active
+                        ? isWarning
+                            ? "#e45735"
+                            : accentColor
+                        : dark
+                            ? "rgba(255, 255, 255, 0.18)"
+                            : "rgba(0, 0, 0, 0.14)";
+                    context.fill();
+                }
+            }
+
             drawScorePill(18, 16, isEn() ? "Honeycat" : "蜂蜜貓", leftScore, "#f19b38");
             drawScorePill(
                 worldWidth - 142,
@@ -2722,6 +3037,14 @@ window.MiniArcadeGames.honeyCatVolleyball = {
                 rightScore,
                 "#4a9ee6"
             );
+
+            if (rallyState === "playing" && sideTouchOwner && sideTouchCount > 0) {
+                if (sideTouchOwner === "left") {
+                    drawTouchDots(80, 68, sideTouchCount, "#f19b38");
+                } else {
+                    drawTouchDots(worldWidth - 80, 68, sideTouchCount, "#4a9ee6");
+                }
+            }
 
             // 中央目標分數標籤
             const centerWidth = 98;

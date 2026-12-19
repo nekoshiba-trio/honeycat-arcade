@@ -8,7 +8,7 @@
     flex-direction: column;
     align-items: center;
     gap: 10px;
-    width: min(100%, 900px);
+    width: min(100%, 960px);
     margin: auto;
 }
 
@@ -76,10 +76,10 @@
 
 .honeycat-volleyball-canvas {
     display: block;
-    width: min(100%, 820px, calc((92vh - 280px) * 1.64));
-    width: min(100%, 820px, calc((92dvh - 280px) * 1.64));
+    width: min(100%, 920px, calc((92vh - 280px) * 1.84));
+    width: min(100%, 920px, calc((92dvh - 280px) * 1.84));
     height: auto;
-    aspect-ratio: 820 / 500;
+    aspect-ratio: 920 / 500;
     border: 1px solid var(--border);
     border-radius: 22px;
     background: #d8eef8;
@@ -189,8 +189,8 @@
 }
 
 :where(.honeycat-volleyball-game.is-touch) .honeycat-volleyball-canvas {
-    width: min(100%, 760px, calc((90vh - 345px) * 1.64));
-    width: min(100%, 760px, calc((90dvh - 345px) * 1.64));
+    width: min(100%, 760px, calc((90vh - 345px) * 1.84));
+    width: min(100%, 760px, calc((90dvh - 345px) * 1.84));
 }
 
 :where(.honeycat-volleyball-game.is-touch) .honeycat-volleyball-controls {
@@ -206,8 +206,8 @@
     }
 
     .honeycat-volleyball-canvas {
-        width: min(100%, 740px, calc((90vh - 345px) * 1.64));
-        width: min(100%, 740px, calc((90dvh - 345px) * 1.64));
+        width: min(100%, 740px, calc((90vh - 345px) * 1.84));
+        width: min(100%, 740px, calc((90dvh - 345px) * 1.84));
     }
 
     .honeycat-volleyball-controls {
@@ -246,8 +246,8 @@
     }
 
     .honeycat-volleyball-canvas {
-        width: min(100%, calc((90vh - 275px) * 1.64));
-        width: min(100%, calc((90dvh - 275px) * 1.64));
+        width: min(100%, calc((90vh - 275px) * 1.84));
+        width: min(100%, calc((90dvh - 275px) * 1.84));
         border-radius: 15px;
     }
 
@@ -318,8 +318,8 @@
 
     .honeycat-volleyball-canvas {
         grid-area: canvas;
-        width: min(100%, 420px, calc((96vh - 178px) * 1.64));
-        width: min(100%, 420px, calc((96dvh - 178px) * 1.64));
+        width: min(100%, 420px, calc((96vh - 178px) * 1.84));
+        width: min(100%, 420px, calc((96dvh - 178px) * 1.84));
         border-radius: 14px;
     }
 
@@ -387,8 +387,8 @@
 
     .honeycat-volleyball-canvas {
         grid-area: canvas;
-        width: min(100%, 600px, calc((90vh - 270px) * 1.64));
-        width: min(100%, 600px, calc((90dvh - 270px) * 1.64));
+        width: min(100%, 600px, calc((90vh - 270px) * 1.84));
+        width: min(100%, 600px, calc((90dvh - 270px) * 1.84));
     }
 
     .honeycat-volleyball-status {
@@ -444,8 +444,8 @@
 
     :where(.honeycat-volleyball-game.is-touch) .honeycat-volleyball-canvas {
         grid-area: canvas;
-        width: min(100%, 600px, calc((90vh - 270px) * 1.64));
-        width: min(100%, 600px, calc((90dvh - 270px) * 1.64));
+        width: min(100%, 600px, calc((90vh - 270px) * 1.84));
+        width: min(100%, 600px, calc((90dvh - 270px) * 1.84));
     }
 
     :where(.honeycat-volleyball-game.is-touch) .honeycat-volleyball-status {
