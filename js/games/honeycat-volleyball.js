@@ -165,7 +165,7 @@ window.MiniArcadeGames.honeyCatVolleyball = {
                 netBlock: false,
                 jumpServe: false,
                 dynamicDefense: false,
-                predictBounces: false
+                predictBounces: true
             },
             easy: {
                 label: "輕鬆",
@@ -185,7 +185,7 @@ window.MiniArcadeGames.honeyCatVolleyball = {
                 netBlock: false,
                 jumpServe: false,
                 dynamicDefense: false,
-                predictBounces: false
+                predictBounces: true
             },
             normal: {
                 label: "標準",
@@ -206,7 +206,7 @@ window.MiniArcadeGames.honeyCatVolleyball = {
                 netBlockChance: 0,
                 jumpServe: false,
                 dynamicDefense: false,
-                predictBounces: false
+                predictBounces: true
             },
             hard: {
                 label: "挑戰",
@@ -227,7 +227,7 @@ window.MiniArcadeGames.honeyCatVolleyball = {
                 netBlockChance: 0,
                 jumpServe: false,
                 dynamicDefense: true,
-                predictBounces: false
+                predictBounces: true
             },
             master: {
                 label: "極限",
