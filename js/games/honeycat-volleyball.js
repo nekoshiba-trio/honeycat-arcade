@@ -249,7 +249,7 @@ window.MiniArcadeGames.honeyCatVolleyball = {
                 netBlockChance: 0.72,
                 jumpServe: true,
                 dynamicDefense: true,
-                predictBounces: false
+                predictBounces: true
             }
         };
 
