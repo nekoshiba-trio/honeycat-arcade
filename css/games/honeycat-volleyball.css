@@ -4,6 +4,7 @@
  */
 
 .honeycat-volleyball-game {
+    position: relative;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -19,6 +20,159 @@
     flex-wrap: wrap;
     gap: 8px 12px;
     width: 100%;
+    padding-right: 44px;
+}
+
+.honeycat-volleyball-keyboard-button {
+    position: absolute;
+    z-index: 6;
+    top: 0;
+    right: 0;
+    display: inline-grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    background: var(--surface-solid);
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: 17px;
+    cursor: pointer;
+    transition:
+        background var(--transition),
+        border-color var(--transition),
+        color var(--transition);
+}
+
+.honeycat-volleyball-keyboard-button:hover,
+.honeycat-volleyball-keyboard-button[aria-expanded="true"] {
+    border-color: var(--accent);
+    background: var(--surface);
+    color: var(--accent);
+}
+
+.honeycat-volleyball-keyboard-button:focus-visible,
+.honeycat-volleyball-keybinding:focus-visible,
+.honeycat-volleyball-keyboard-text-button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+.honeycat-volleyball-keyboard-settings {
+    position: absolute;
+    z-index: 5;
+    top: 46px;
+    right: 4px;
+    width: min(440px, calc(100vw - 48px));
+    max-height: min(72vh, 540px);
+    max-height: min(72dvh, 540px);
+    overflow: auto;
+    padding: 16px;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    background: var(--surface-solid);
+    color: var(--text-primary);
+    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.2);
+}
+
+.honeycat-volleyball-keyboard-settings[hidden] {
+    display: none;
+}
+
+.honeycat-volleyball-keyboard-settings h3 {
+    margin: 0;
+    font-size: 16px;
+}
+
+.honeycat-volleyball-keyboard-settings > p {
+    margin: 5px 0 12px;
+    color: var(--text-secondary);
+    font-size: 12px;
+    line-height: 1.4;
+}
+
+.honeycat-volleyball-keyboard-bindings {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.honeycat-volleyball-keyboard-player {
+    min-width: 0;
+    margin: 0;
+    padding: 8px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+}
+
+.honeycat-volleyball-keyboard-player legend {
+    padding: 0 4px;
+    color: var(--text-secondary);
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.honeycat-volleyball-keyboard-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    min-height: 34px;
+    color: var(--text-primary);
+    font-size: 11px;
+}
+
+.honeycat-volleyball-keybinding {
+    flex: 0 0 auto;
+    min-width: 38px;
+    min-height: 28px;
+    padding: 3px 7px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.honeycat-volleyball-keybinding.is-listening {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+.honeycat-volleyball-keyboard-settings-footer {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.honeycat-volleyball-keyboard-feedback {
+    flex: 1 1 100%;
+    min-height: 1em;
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 11px;
+}
+
+.honeycat-volleyball-keyboard-text-button {
+    padding: 5px 8px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--accent);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.honeycat-volleyball-keyboard-text-button:hover {
+    background: var(--surface);
 }
 
 .honeycat-volleyball-field {
