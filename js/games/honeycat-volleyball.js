@@ -441,7 +441,12 @@ window.MiniArcadeGames.honeyCatVolleyball = {
 
         keyboardSettingsButton.type = "button";
         keyboardSettingsButton.className = "honeycat-volleyball-keyboard-button";
-        keyboardSettingsButton.textContent = "⌨";
+        keyboardSettingsButton.innerHTML = `
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="3" y="5" width="18" height="14" rx="2"></rect>
+                <path d="M7 9h.01M11 9h.01M15 9h.01M19 9h.01M7 13h.01M11 13h.01M15 13h.01M19 13h.01M9 16h6"></path>
+            </svg>
+        `;
         keyboardSettingsButton.setAttribute(
             "aria-label",
             isEn() ? "Configure keyboard controls" : "設定鍵盤操作"
