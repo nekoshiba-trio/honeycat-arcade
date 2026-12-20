@@ -1,7 +1,7 @@
 {
     "name": "Honeycat Arcade",
     "short_name": "Honeycat Arcade",
-    "description": "一個可以完全離線遊玩的個人小遊戲平台。",
+    "description": "首次開啟網頁並完成快取後，即可在此瀏覽器離線遊玩；也可下載 ZIP 在本機遊玩。",
     "start_url": "./",
     "scope": "./",
     "display": "standalone",
