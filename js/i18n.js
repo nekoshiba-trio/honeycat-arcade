@@ -25,8 +25,8 @@ window.MiniArcadeI18n = (() => {
             "header.themeToDark": "切換為深色模式",
             "header.fullscreen": "全螢幕",
 
-            "hero.eyebrow": "OFFLINE GAME COLLECTION",
-            "hero.subtitle": "一個可以完全離線遊玩的個人小遊戲平台。",
+            "hero.eyebrow": "PLAY ONLINE. KEEP PLAYING OFFLINE.",
+            "hero.subtitle": "開啟網頁後，遊戲會快取在此瀏覽器；之後即使離線或關閉重開，也能繼續遊玩。",
             "hero.continue": "繼續遊玩",
             "hero.continueGame": "繼續遊玩：{name}",
             "hero.random": "隨機開玩",
@@ -296,8 +296,8 @@ window.MiniArcadeI18n = (() => {
             "header.themeToDark": "Switch to dark mode",
             "header.fullscreen": "Fullscreen",
 
-            "hero.eyebrow": "OFFLINE GAME COLLECTION",
-            "hero.subtitle": "A personal collection of browser mini-games built to run completely offline.",
+            "hero.eyebrow": "PLAY ONLINE. KEEP PLAYING OFFLINE.",
+            "hero.subtitle": "Open the website once to cache the games in this browser. You can keep playing offline, even after closing and reopening it.",
             "hero.continue": "Continue Playing",
             "hero.continueGame": "Continue: {name}",
             "hero.random": "Play Random",

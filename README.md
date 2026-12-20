@@ -1,10 +1,11 @@
 # Honeycat Arcade
 
-Honeycat Arcade 是一個純前端瀏覽器小遊戲平台，遊戲可離線遊玩，適合在 Windows 與 macOS 上直接本機執行。它由 HTML、CSS、JavaScript 組成，沒有自有後端服務，也不依賴外部 CDN 或套件管理工具。回報問題與功能建議的表單使用 Formspree，因此需要網路連線，且必須先設定表單 endpoint。
+Honeycat Arcade 是一個以網頁為主要入口的純前端小遊戲平台。首次連線開啟後，平台會將首頁與遊戲快取到目前瀏覽器；快取完成後，即使斷網、關閉瀏覽器再重新開啟原網址，也能繼續遊玩。你也可以下載 ZIP 檔，在 Windows 或 macOS 上以本機 HTTP Server 執行。專案使用 HTML、CSS、JavaScript，沒有自有後端服務，也不依賴外部 CDN 或套件管理工具。回報問題與功能建議的表單使用 Formspree，因此需要網路連線，且必須先設定表單 endpoint。
 
 ## 相關連結
 
 - **線上遊玩**：[https://honeycatray.github.io/honeycat-arcade/](https://honeycatray.github.io/honeycat-arcade/)
+- **下載 ZIP**：[下載最新 main 分支](https://github.com/nekoshiba-trio/honeycat-arcade/archive/refs/heads/main.zip)
 - **作者個人網站**：[https://sites.google.com/view/honeycatray](https://sites.google.com/view/honeycatray)
 - **GitHub Repository**：[https://github.com/nekoshiba-trio/honeycat-arcade](https://github.com/nekoshiba-trio/honeycat-arcade)
 
@@ -265,11 +266,15 @@ const joystick = api.utils.createFloatingJoystick(touchArea, {
 - **對外品牌與文件**：頁面標題、頁首名稱、PWA Manifest（`manifest.json`）、文件與主控台訊息前綴統一使用 `Honeycat Arcade`。
 - **底層相容介面與舊版鍵名**：既有全域物件（`window.MiniArcadeGames`、`window.MiniArcadeStorage`、`window.MiniArcadeAudio`、`window.MiniArcadeVirtualJoystick`、`window.MiniArcadeUtils`）與舊版遷移儲存鍵（`miniArcade_*`）維持既有相容命名，不因品牌更名而任意修改，避免破壞既有遊戲模組或玩家紀錄。
 
-## 啟動方法
+## 遊玩方式
 
-### 方法 1：本機 HTTP Server
+### 網頁遊玩與離線重開
 
-建議在本地端使用 Python 啟動 HTTP Server：
+前往[線上遊玩頁面](https://honeycatray.github.io/honeycat-arcade/)，讓首頁載入完成並等待離線狀態顯示「已離線就緒」。平台會透過 Service Worker 將首頁與遊戲檔案儲存在此瀏覽器；完成後可中斷網路，並在關閉、重開瀏覽器後再次造訪原網址繼續遊玩。這份快取只存在於目前瀏覽器與裝置；清除網站資料或使用其他瀏覽器時，需要重新連線載入。
+
+### 下載檔案在本機遊玩
+
+下載[最新 ZIP 檔](https://github.com/nekoshiba-trio/honeycat-arcade/archive/refs/heads/main.zip)並解壓縮。於解壓縮後的專案資料夾啟動本機 HTTP Server：
 
 ```bash
 cd honeycat-arcade
@@ -282,19 +287,7 @@ python -m http.server 8000
 http://localhost:8000
 ```
 
-這是最穩定且符合專案設計的啟動方式。
-
-### 方法 2：直接檔案開啟
-
-雖然可以直接用瀏覽器打開 `index.html`，但不建議長期使用。
-
-原因是：
-
-- `localStorage` 在不同開啟方式下可能行為不一致
-- 本地檔案開啟有時可能受到瀏覽器限制
-- 這個專案原設計就是在本機 HTTP Server 上運作
-
-為了保證主題設定、最高分與歷史紀錄都能正確保存，建議使用 `http://localhost:8000`。
+然後開啟 <http://localhost:8000>。直接以 `file://` 開啟 `index.html` 不支援 Service Worker，建議使用本機 HTTP Server，讓快取及遊戲紀錄正常運作。
 
 ## 回報問題與功能建議
 
