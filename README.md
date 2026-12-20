@@ -6,7 +6,7 @@ Honeycat Arcade 是一個純前端瀏覽器小遊戲平台，遊戲可離線遊�
 
 - **線上遊玩**：[https://honeycatray.github.io/honeycat-arcade/](https://honeycatray.github.io/honeycat-arcade/)
 - **作者個人網站**：[https://sites.google.com/view/honeycatray](https://sites.google.com/view/honeycatray)
-- **GitHub Repository**：[https://github.com/HoneycatRay/honeycat-arcade](https://github.com/HoneycatRay/honeycat-arcade)
+- **GitHub Repository**：[https://github.com/nekoshiba-trio/honeycat-arcade](https://github.com/nekoshiba-trio/honeycat-arcade)
 
 這個專案的設計目標是：
 
