@@ -1970,6 +1970,7 @@ window.MiniArcadeGames.honeyCatVolleyball = {
                     aiPerceptionTimer <= 0
                 ) {
                     let shouldDive = false;
+                    let isEmergencyDive = false;
                     let diveDir = -1;
 
                     if (preset.smartPrediction) {
@@ -1988,6 +1989,9 @@ window.MiniArcadeGames.honeyCatVolleyball = {
                             reachDist <= 188
                         ) {
                             shouldDive = true;
+                            isEmergencyDive =
+                                prediction.timeToLand <= 0.24 &&
+                                reachDist > walkReach + 12;
                             diveDir = prediction.landX < rightCat.x ? -1 : 1;
                         }
                     } else {
@@ -2004,7 +2008,10 @@ window.MiniArcadeGames.honeyCatVolleyball = {
                     }
 
                     if (shouldDive) {
-                        if (Math.random() < preset.diveChance) {
+                        if (
+                            isEmergencyDive ||
+                            Math.random() < preset.diveChance
+                        ) {
                             tryAction(rightCat, diveDir);
                             aiDiveCooldown = 0.56;
                             aiDiveRecoveryTimer =
