@@ -9,7 +9,7 @@
  */
 
 const CACHE_PREFIX = "mini-arcade-";
-const CACHE_NAME = `${CACHE_PREFIX}v23`;
+const CACHE_NAME = `${CACHE_PREFIX}v24`;
 const NETWORK_TIMEOUT_MS = 4500;
 
 const PRECACHE_ASSETS = [
@@ -46,6 +46,12 @@ const PRECACHE_ASSETS = [
     "./js/games/minesweeper.js",
     "./js/games/tetris.js",
     "./js/games/flappy-sky.js",
+    "./js/games/drive-ahead/physics.js",
+    "./js/games/drive-ahead/vehicles.js",
+    "./js/games/drive-ahead/arenas.js",
+    "./js/games/drive-ahead/renderer.js",
+    "./js/games/drive-ahead/sfx.js",
+    "./js/games/drive-ahead/ai.js",
     "./js/games/drive-ahead.js",
     "./js/games/honeycat-volleyball.js",
     "./js/app.js",
