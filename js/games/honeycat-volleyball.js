@@ -29,7 +29,7 @@ window.MiniArcadeGames.honeyCatVolleyball = {
         <p>
             讓蜂蜜排球落在對手的沙灘場地，或迫使對手<strong>單邊連擊超過 3 次（四觸犯規）</strong>即可得分。
             可選擇單人對戰電腦（超簡單 / 輕鬆 / 標準 / 挑戰 / 極限）或本機雙人同樂，
-            先達到目標分數（5 / 10 / 15 分）的一方獲勝。
+            先達到目標分數（5 / 10 / 15 分）並領先至少 2 分的一方獲勝；平分拉鋸時不設分數上限。
         </p>
 
         <p><strong>單人模式操作（左側蜂蜜三花貓）</strong></p>
@@ -71,7 +71,7 @@ window.MiniArcadeGames.honeyCatVolleyball = {
             Land the honey volleyball on your opponent's beach court—or force a <strong>4-hit foul</strong>
             (max 3 consecutive touches per side)—to score.
             Play solo against the CPU (Super Easy / Easy / Normal / Hard / Master) or local 2-player versus;
-            first to reach the target score (5 / 10 / 15 points) wins.
+            the winner must reach the target score (5 / 10 / 15 points) and lead by at least 2 points, with no score cap.
         </p>
 
         <p><strong>1P Controls (Left Honeycat)</strong></p>
@@ -1111,7 +1111,15 @@ window.MiniArcadeGames.honeyCatVolleyball = {
             updateHud();
             api.updateScore(leftScore);
 
-            if (leftScore >= targetScore || rightScore >= targetScore) {
+            const scoreDifference = Math.abs(leftScore - rightScore);
+            const deuceActive =
+                Math.min(leftScore, rightScore) >= targetScore - 1 &&
+                scoreDifference < 2;
+
+            if (
+                Math.max(leftScore, rightScore) >= targetScore &&
+                scoreDifference >= 2
+            ) {
                 matchOver = true;
                 rallyTimer = 0;
                 const winnerText =
@@ -1152,14 +1160,19 @@ window.MiniArcadeGames.honeyCatVolleyball = {
                     : gameMode === "cpu"
                         ? (isEn() ? "CPU Calico" : "電腦三花")
                         : (isEn() ? "2P Caramel" : "2P 焦糖貓");
+            const deuceMessage = deuceActive
+                ? (isEn()
+                    ? " Deuce! Win by 2 points."
+                    : " Deuce！需領先 2 分才能獲勝。")
+                : "";
             if (reason === "fourHits") {
                 statusElement.textContent = isEn()
-                    ? `4-hit foul! ${scorerName} scores! (${leftScore} : ${rightScore})`
-                    : `四觸犯規！${scorerName}得分！（${leftScore} : ${rightScore}）`;
+                    ? `4-hit foul! ${scorerName} scores! (${leftScore} : ${rightScore})${deuceMessage}`
+                    : `四觸犯規！${scorerName}得分！（${leftScore} : ${rightScore}）${deuceMessage}`;
             } else {
                 statusElement.textContent = isEn()
-                    ? `${scorerName} scores! (${leftScore} : ${rightScore})`
-                    : `${scorerName}得分！（${leftScore} : ${rightScore}）`;
+                    ? `${scorerName} scores! (${leftScore} : ${rightScore})${deuceMessage}`
+                    : `${scorerName}得分！（${leftScore} : ${rightScore}）${deuceMessage}`;
             }
         }
 
@@ -3475,7 +3488,7 @@ window.MiniArcadeGames.honeyCatVolleyball = {
                         : "按 P 鍵或平台暫停按鈕繼續比賽"
                 );
             } else if (matchOver) {
-                const leftWon = leftScore >= targetScore;
+                const leftWon = leftScore > rightScore;
                 const title = leftWon
                     ? (isEn() ? "Honeycat Wins!" : "蜂蜜貓獲勝！")
                     : gameMode === "cpu"
