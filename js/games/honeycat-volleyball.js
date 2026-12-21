@@ -341,6 +341,9 @@ window.MiniArcadeGames.honeyCatVolleyball = {
                 netBlock: true,
                 netBlockChance: 0.72,
                 jumpServe: true,
+                spikePowerScale: 1.18,
+                servePowerScale: 1.12,
+                ballSpeedScale: 1.18,
                 dynamicDefense: true,
                 predictBounces: true
             }
@@ -767,6 +770,7 @@ window.MiniArcadeGames.honeyCatVolleyball = {
                 spikeWindow: 0,
                 spikePoseTimer: 0,
                 hitCooldown: 0,
+                ballContactActive: false,
                 runPhase: 0,
                 squash: 0,
                 mood: "normal" // "normal" | "happy" | "dizzy"
@@ -789,7 +793,11 @@ window.MiniArcadeGames.honeyCatVolleyball = {
 
         function getCurrentMaxBallSpeed() {
             const tempoBoost = 1 + Math.min(rallyExchangeCount, 6) * 0.032;
-            return baseMaxBallSpeed * tempoBoost;
+            const difficultyBoost =
+                gameMode === "cpu"
+                    ? difficultyPresets[difficulty].ballSpeedScale ?? 1
+                    : 1;
+            return baseMaxBallSpeed * tempoBoost * difficultyBoost;
         }
 
         function isDarkTheme() {
@@ -1542,10 +1550,12 @@ window.MiniArcadeGames.honeyCatVolleyball = {
         }
 
         function simulateSpikeOutcome(horizontalInput, verticalAim) {
+            const powerScale = getAiSpikePowerScale("right");
             const { vx, vy } = getSpikeVelocity(
                 "right",
                 horizontalInput,
-                verticalAim
+                verticalAim,
+                powerScale
             );
             const sim = {
                 x: ball.x,
@@ -1624,6 +1634,32 @@ window.MiniArcadeGames.honeyCatVolleyball = {
             }
 
             return best;
+        }
+
+        function getAiServePowerScale(side) {
+            if (side !== "right" || gameMode !== "cpu") {
+                return 1;
+            }
+
+            const preset = difficultyPresets[difficulty];
+            const isOpeningServe =
+                serverSide === side &&
+                rallyExchangeCount === 0 &&
+                sideTouchOwner === null &&
+                sideTouchCount === 0;
+
+            return isOpeningServe ? preset.servePowerScale ?? 1 : 1;
+        }
+
+        function getAiSpikePowerScale(side) {
+            if (side !== "right" || gameMode !== "cpu") {
+                return 1;
+            }
+
+            return (
+                (difficultyPresets[difficulty].spikePowerScale ?? 1) *
+                getAiServePowerScale(side)
+            );
         }
 
         function canJumpHitBall(prediction, speedScale) {
@@ -2146,6 +2182,7 @@ window.MiniArcadeGames.honeyCatVolleyball = {
         }
 
         function executeSpike(cat, horizontalInput, verticalAim) {
+            const aiSpikePowerScale = getAiSpikePowerScale(cat.side);
             if (!registerCatTouch(cat.side)) {
                 return;
             }
@@ -2154,7 +2191,9 @@ window.MiniArcadeGames.honeyCatVolleyball = {
             // 在跳躍最高點附近殺球觸發「暴扣」（Sweet-Spot Power Spike）
             const isSweetSpot =
                 cat.y < groundY - 126 && Math.abs(cat.velocityY) < 235;
-            const powerScale = isSweetSpot ? 1.13 : 1;
+            const powerScale =
+                (isSweetSpot ? 1.13 : 1) *
+                aiSpikePowerScale;
             const { vx, vy } = getSpikeVelocity(
                 cat.side,
                 horizontalInput,
@@ -2215,10 +2254,6 @@ window.MiniArcadeGames.honeyCatVolleyball = {
         }
 
         function resolveCatBallCollision(cat, horizontalInput, verticalAim) {
-            if (cat.hitCooldown > 0) {
-                return;
-            }
-
             const isDiving = cat.diveTimer > diveDuration - diveActiveTime;
             const centerX = isDiving
                 ? cat.x + cat.diveDirection * 10
@@ -2228,19 +2263,34 @@ window.MiniArcadeGames.honeyCatVolleyball = {
             const dx = ball.x - centerX;
             const dy = ball.y - centerY;
             const dist = Math.hypot(dx, dy);
+            const effectiveCatRadius = isDiving ? catRadius + 8 : catRadius;
+            const minDistance = effectiveCatRadius + ballRadius;
+            const spikeDistance = catRadius + ballRadius + 24;
+            const contactDistance = Math.max(minDistance, spikeDistance);
+            const aiServePowerScale = getAiServePowerScale(cat.side);
+
+            if (cat.ballContactActive) {
+                if (dist > contactDistance + 8) {
+                    cat.ballContactActive = false;
+                } else {
+                    return;
+                }
+            }
+
+            if (cat.hitCooldown > 0) {
+                return;
+            }
 
             // 空中殺球判定（比一般碰撞稍微寬鬆，手感像皮卡丘打排球一樣爽快）
             if (
                 !cat.grounded &&
                 cat.spikeWindow > 0 &&
-                dist <= catRadius + ballRadius + 24
+                dist <= spikeDistance
             ) {
+                cat.ballContactActive = true;
                 executeSpike(cat, horizontalInput, verticalAim);
                 return;
             }
-
-            const effectiveCatRadius = isDiving ? catRadius + 8 : catRadius;
-            const minDistance = effectiveCatRadius + ballRadius;
 
             if (dist >= minDistance) {
                 return;
@@ -2250,6 +2300,7 @@ window.MiniArcadeGames.honeyCatVolleyball = {
                 return;
             }
 
+            cat.ballContactActive = true;
             const nx = dist > 0.001 ? dx / dist : 0;
             const ny = dist > 0.001 ? dy / dist : -1;
             const overlap = minDistance - dist + 1;
@@ -2264,22 +2315,22 @@ window.MiniArcadeGames.honeyCatVolleyball = {
                 // 撲球救球：若接的是對手強殺球，回球會較高且較短（受壓救球），給進攻方趁撲球硬直補刀的機會
                 if (wasSpiked) {
                     ball.velocityX = clamp(
-                        forwardDir * 175 + dx * 1.9,
+                        (forwardDir * 175 + dx * 1.9) * aiServePowerScale,
                         -310,
                         310
                     );
-                    ball.velocityY = -650;
+                    ball.velocityY = -650 * aiServePowerScale;
                 } else {
                     ball.velocityX = clamp(
-                        forwardDir * 245 + dx * 2.2,
+                        (forwardDir * 245 + dx * 2.2) * aiServePowerScale,
                         -390,
                         390
                     );
-                    ball.velocityY = -620;
+                    ball.velocityY = -620 * aiServePowerScale;
                 }
             } else {
                 const horizontalKick =
-                    nx * 340 + cat.velocityX * 0.45;
+                    (nx * 340 + cat.velocityX * 0.45) * aiServePowerScale;
                 ball.velocityX = clamp(horizontalKick, -455, 455);
 
                 if (ny <= 0.35) {
@@ -2287,10 +2338,12 @@ window.MiniArcadeGames.honeyCatVolleyball = {
                     const upwardSpeed = Math.max(
                         575,
                         Math.min(700, Math.abs(ball.velocityY) * 0.78 + 290)
-                    );
+                    ) * aiServePowerScale;
                     ball.velocityY = -upwardSpeed;
                 } else {
-                    ball.velocityY = Math.max(180, Math.abs(ball.velocityY) * 0.6);
+                    ball.velocityY =
+                        Math.max(180, Math.abs(ball.velocityY) * 0.6) *
+                        aiServePowerScale;
                 }
             }
 
