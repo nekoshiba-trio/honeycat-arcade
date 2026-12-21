@@ -35,10 +35,8 @@ window.MiniArcadeGames.honeyCatVolleyball = {
         <p><strong>單人模式操作（左側蜂蜜三花貓）</strong></p>
 
         <ul>
-            <li>← / → 或 A / D：左右移動</li>
-            <li>↑ 或 W：跳躍</li>
-            <li>空白鍵 / Enter / Z / F：地面按為「撲球救球」，空中按為「殺球」</li>
-            <li>空中殺球搭配方向鍵：前+下急墜直線、前斜下強殺、前+上平飛深殺、下網前輕吊、上過頂長吊、後解圍高吊</li>
+            <li>使用工具列的鍵盤圖示自訂移動、跳躍與撲球／殺球按鍵；P：暫停 / 繼續</li>
+            <li>空中殺球搭配移動方向與上下瞄準按鍵：前+下急墜直線、前斜下強殺、前+上平飛深殺、下網前輕吊、上過頂長吊、後解圍高吊</li>
             <li><strong>進階技巧（破解極限電腦）</strong>：在跳躍最高點殺球可觸發「暴扣」；網前起跳可騙出電腦攔網再吊後場；善用打牆反彈、擦網球與逼迫對手撲球後的硬直補刀！</li>
             <li>P：暫停 / 繼續</li>
         </ul>
@@ -46,8 +44,7 @@ window.MiniArcadeGames.honeyCatVolleyball = {
         <p><strong>雙人模式操作（本機同鍵盤）</strong></p>
 
         <ul>
-            <li>1P（左側蜂蜜三花）：W A S D 移動跳躍，F 或空白鍵撲球 / 殺球</li>
-            <li>2P（右側焦糖三花）：↑ ← ↓ → 移動跳躍，Enter 或 / 撲球 / 殺球</li>
+            <li>1P 與 2P 均可在工具列的鍵盤圖示中分別設定移動、跳躍與撲球／殺球按鍵</li>
         </ul>
 
         <p><strong>行動裝置操作</strong></p>
@@ -79,10 +76,8 @@ window.MiniArcadeGames.honeyCatVolleyball = {
         <p><strong>1P Controls (Left Honeycat)</strong></p>
 
         <ul>
-            <li>← / → or A / D: Move left / right</li>
-            <li>↑ or W: Jump</li>
-            <li>Space / Enter / Z / F: Dive on the ground, Spike in mid-air</li>
-            <li>Hold directional keys while spiking: Forward+Down steep smash, Forward power spike, Forward+Up deep flat spike, Down net drop, Up high lob, Back defensive lob</li>
+            <li>Use the keyboard icon in the toolbar to customize movement, jump, and dive / spike keys. P: Pause / Resume</li>
+            <li>Hold movement and vertical-aim keys while spiking: Forward+Down steep smash, Forward power spike, Forward+Up deep flat spike, Down net drop, Up high lob, Back defensive lob</li>
             <li><strong>Pro Tips (Beating Master CPU)</strong>: Spike near your jump peak for a <em>Power Spike</em>; bait the CPU's net block then lob deep; use wall-bank shots, net-cord tips, and punish dive recovery lag!</li>
             <li>P: Pause / Resume</li>
         </ul>
@@ -90,8 +85,7 @@ window.MiniArcadeGames.honeyCatVolleyball = {
         <p><strong>2P Local Controls (Shared Keyboard)</strong></p>
 
         <ul>
-            <li>1P (Left Honeycat): W A S D to move &amp; jump, F or Space to dive / spike</li>
-            <li>2P (Right Caramel Cat): ↑ ← ↓ → to move &amp; jump, Enter or / to dive / spike</li>
+            <li>Configure movement, jump, and dive / spike keys separately for both players using the keyboard icon in the toolbar.</li>
         </ul>
 
         <p><strong>Touch Controls</strong></p>
@@ -121,6 +115,82 @@ window.MiniArcadeGames.honeyCatVolleyball = {
             "miniArcade_honeyCatVolleyball_difficulty";
         const TARGET_SCORE_SETTING =
             "miniArcade_honeyCatVolleyball_targetScore";
+        const KEY_BINDINGS_SETTING =
+            "hc-arcade:v1:setting:honeycat-volleyball-key-bindings";
+        const defaultKeyBindings = {
+            player1: {
+                left: "a",
+                right: "d",
+                up: "w",
+                down: "s",
+                action: "f"
+            },
+            player2: {
+                left: "arrowleft",
+                right: "arrowright",
+                up: "arrowup",
+                down: "arrowdown",
+                action: "enter"
+            }
+        };
+        const supportedBindingKeys = new Set([
+            " ",
+            "/",
+            "?",
+            "enter",
+            "arrowup",
+            "arrowdown",
+            "arrowleft",
+            "arrowright",
+            ..."abcdefghijklmnopqrstuvwxyz0123456789"
+        ]);
+        const savedKeyBindingsSetting =
+            window.MiniArcadeStorage.getSetting(KEY_BINDINGS_SETTING);
+        let savedKeyBindings = null;
+        if (typeof savedKeyBindingsSetting === "string") {
+            try {
+                savedKeyBindings = JSON.parse(savedKeyBindingsSetting);
+            } catch {
+                savedKeyBindings = null;
+            }
+        }
+
+        function isValidKeyBindings(value) {
+            if (!value || typeof value !== "object") {
+                return false;
+            }
+
+            const keys = [];
+            for (const player of ["player1", "player2"]) {
+                if (!value[player] || typeof value[player] !== "object") {
+                    return false;
+                }
+
+                for (const action of ["left", "right", "up", "down", "action"]) {
+                    const key = value[player][action];
+                    if (
+                        typeof key !== "string" ||
+                        !supportedBindingKeys.has(key) ||
+                        key === "p"
+                    ) {
+                        return false;
+                    }
+                    keys.push(key);
+                }
+            }
+
+            return new Set(keys).size === keys.length;
+        }
+
+        const keyBindings = isValidKeyBindings(savedKeyBindings)
+            ? {
+                player1: { ...savedKeyBindings.player1 },
+                player2: { ...savedKeyBindings.player2 }
+            }
+            : {
+                player1: { ...defaultKeyBindings.player1 },
+                player2: { ...defaultKeyBindings.player2 }
+            };
 
         // 加寬球場比例（920x500），拉開網前、中場與後場的戰術空間，讓前後調動與斜線殺球能真正撕開防線
         const worldWidth = 920;
@@ -286,7 +356,18 @@ window.MiniArcadeGames.honeyCatVolleyball = {
         const controls = document.createElement("div");
         const moveGroup = document.createElement("div");
         const actionGroup = document.createElement("div");
+        const keyboardSettingsButton = document.createElement("button");
+        const keyboardSettingsPanel = document.createElement("section");
+        const keyboardSettingsHeading = document.createElement("h3");
+        const keyboardSettingsHelp = document.createElement("p");
+        const keyboardBindings = document.createElement("div");
+        const keyboardSettingsFooter = document.createElement("div");
+        const keyboardSettingsFeedback = document.createElement("p");
+        const resetKeyboardBindingsButton = document.createElement("button");
+        const closeKeyboardSettingsButton = document.createElement("button");
         const context = canvas.getContext("2d");
+        let capturingBinding = null;
+        let resumeAfterKeyboardSettings = false;
 
         if (!context) {
             throw new Error(
@@ -358,6 +439,160 @@ window.MiniArcadeGames.honeyCatVolleyball = {
             targetScore
         );
 
+        keyboardSettingsButton.type = "button";
+        keyboardSettingsButton.className = "honeycat-volleyball-keyboard-button";
+        keyboardSettingsButton.innerHTML = `
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="3" y="5" width="18" height="14" rx="2"></rect>
+                <path d="M7 9h.01M11 9h.01M15 9h.01M19 9h.01M7 13h.01M11 13h.01M15 13h.01M19 13h.01M9 16h6"></path>
+            </svg>
+        `;
+        keyboardSettingsButton.setAttribute(
+            "aria-label",
+            isEn() ? "Configure keyboard controls" : "設定鍵盤操作"
+        );
+        keyboardSettingsButton.setAttribute("aria-expanded", "false");
+        keyboardSettingsButton.setAttribute(
+            "aria-controls",
+            "honeyCatVolleyballKeyboardSettings"
+        );
+
+        keyboardSettingsPanel.className =
+            "honeycat-volleyball-keyboard-settings";
+        keyboardSettingsPanel.id = "honeyCatVolleyballKeyboardSettings";
+        keyboardSettingsPanel.hidden = true;
+        keyboardSettingsPanel.setAttribute("aria-labelledby", "honeyCatVolleyballKeyboardHeading");
+        keyboardSettingsHeading.id = "honeyCatVolleyballKeyboardHeading";
+        keyboardSettingsHeading.textContent = isEn()
+            ? "Keyboard controls"
+            : "鍵盤操作設定";
+        keyboardSettingsHelp.textContent = isEn()
+            ? "Select a key, then press the key you want. P is reserved; each key must be unique."
+            : "點選按鍵欄位後按下新按鍵；P 保留作為暫停鍵，每個操作需使用不同按鍵。";
+        keyboardBindings.className = "honeycat-volleyball-keyboard-bindings";
+        keyboardSettingsFooter.className =
+            "honeycat-volleyball-keyboard-settings-footer";
+        keyboardSettingsFeedback.className =
+            "honeycat-volleyball-keyboard-feedback";
+        keyboardSettingsFeedback.setAttribute("aria-live", "polite");
+        resetKeyboardBindingsButton.type = "button";
+        resetKeyboardBindingsButton.className =
+            "honeycat-volleyball-keyboard-text-button";
+        resetKeyboardBindingsButton.textContent = isEn()
+            ? "Reset defaults"
+            : "恢復預設";
+        closeKeyboardSettingsButton.type = "button";
+        closeKeyboardSettingsButton.className =
+            "honeycat-volleyball-keyboard-text-button";
+        closeKeyboardSettingsButton.textContent = isEn() ? "Close" : "關閉";
+
+        const bindingLabels = {
+            left: isEn() ? "Left" : "左移",
+            right: isEn() ? "Right" : "右移",
+            up: isEn() ? "Jump / aim up" : "跳躍／向上瞄準",
+            down: isEn() ? "Aim down" : "向下瞄準",
+            action: isEn() ? "Dive / spike" : "撲球／殺球"
+        };
+        const playerLabels = {
+            player1: isEn() ? "Player 1" : "玩家 1",
+            player2: isEn() ? "Player 2" : "玩家 2"
+        };
+        const bindingButtons = new Map();
+
+        function formatBindingKey(key) {
+            const labels = {
+                " ": "Space",
+                arrowleft: "←",
+                arrowright: "→",
+                arrowup: "↑",
+                arrowdown: "↓",
+                enter: "Enter",
+                "/": "/",
+                "?": "?"
+            };
+            return labels[key] || key.toUpperCase();
+        }
+
+        function renderKeyboardBindings() {
+            bindingButtons.forEach((button, id) => {
+                const [player, action] = id.split(".");
+                button.textContent = capturingBinding === id
+                    ? (isEn() ? "Press a key…" : "請按下按鍵…")
+                    : formatBindingKey(keyBindings[player][action]);
+                button.classList.toggle("is-listening", capturingBinding === id);
+                button.setAttribute(
+                    "aria-label",
+                    `${playerLabels[player]} · ${bindingLabels[action]}: ${button.textContent}`
+                );
+            });
+        }
+
+        for (const player of ["player1", "player2"]) {
+            const fieldset = document.createElement("fieldset");
+            const legend = document.createElement("legend");
+            fieldset.className = "honeycat-volleyball-keyboard-player";
+            legend.textContent = playerLabels[player];
+            fieldset.appendChild(legend);
+
+            for (const action of ["left", "right", "up", "down", "action"]) {
+                const row = document.createElement("label");
+                const label = document.createElement("span");
+                const button = document.createElement("button");
+                const id = `${player}.${action}`;
+                row.className = "honeycat-volleyball-keyboard-row";
+                label.textContent = bindingLabels[action];
+                button.type = "button";
+                button.className = "honeycat-volleyball-keybinding";
+                button.dataset.binding = id;
+                bindingButtons.set(id, button);
+                row.appendChild(label);
+                row.appendChild(button);
+                fieldset.appendChild(row);
+            }
+
+            keyboardBindings.appendChild(fieldset);
+        }
+
+        keyboardSettingsFooter.appendChild(keyboardSettingsFeedback);
+        keyboardSettingsFooter.appendChild(resetKeyboardBindingsButton);
+        keyboardSettingsFooter.appendChild(closeKeyboardSettingsButton);
+        keyboardSettingsPanel.appendChild(keyboardSettingsHeading);
+        keyboardSettingsPanel.appendChild(keyboardSettingsHelp);
+        keyboardSettingsPanel.appendChild(keyboardBindings);
+        keyboardSettingsPanel.appendChild(keyboardSettingsFooter);
+
+        function saveKeyboardBindings() {
+            window.MiniArcadeStorage.setSetting(
+                KEY_BINDINGS_SETTING,
+                JSON.stringify(keyBindings)
+            );
+            pressedKeys.clear();
+            renderKeyboardBindings();
+        }
+
+        function setKeyboardSettingsOpen(open) {
+            if (open) {
+                resumeAfterKeyboardSettings = !paused && !matchOver;
+                if (resumeAfterKeyboardSettings) {
+                    togglePause();
+                }
+            } else if (resumeAfterKeyboardSettings) {
+                resumeAfterKeyboardSettings = false;
+                if (paused && !matchOver) {
+                    togglePause();
+                }
+            }
+
+            keyboardSettingsPanel.hidden = !open;
+            keyboardSettingsButton.setAttribute("aria-expanded", String(open));
+            capturingBinding = null;
+            keyboardSettingsFeedback.textContent = "";
+            renderKeyboardBindings();
+            if (!open) {
+                canvas.focus();
+            }
+        }
+
         scoreboard.className = "honeycat-volleyball-scoreboard";
         scoreboard.setAttribute("aria-live", "polite");
 
@@ -407,6 +642,8 @@ window.MiniArcadeGames.honeyCatVolleyball = {
         wrapper.appendChild(canvas);
         wrapper.appendChild(statusElement);
         wrapper.appendChild(controls);
+        wrapper.appendChild(keyboardSettingsPanel);
+        wrapper.appendChild(keyboardSettingsButton);
         container.appendChild(wrapper);
 
         /* =========================================
@@ -690,19 +927,19 @@ window.MiniArcadeGames.honeyCatVolleyball = {
         function getDefaultStatusText() {
             if (gameMode === "pvp") {
                 return isEn()
-                    ? "1P: WASD + F/Space  |  2P: Arrows + Enter"
-                    : "1P：WASD + F/空白鍵　|　2P：方向鍵 + Enter";
+                    ? "1P vs 2P · Press ⌨ to view controls"
+                    : "1P 對 2P · 按 ⌨ 查看鍵位";
             }
 
             if (wrapper.classList.contains("is-touch")) {
                 return isEn()
-                    ? "Use the buttons below to move, jump, and tap Dive / Spike in mid-air!"
-                    : "用下方按鍵移動、跳躍，空中按「撲 / 殺」扣殺！";
+                    ? "Use the buttons below to move, jump, and dive / spike!"
+                    : "用下方按鍵移動、跳躍與撲球／殺球！";
             }
 
             return isEn()
-                ? "Arrow keys or WASD to move & jump, Space / Enter to dive and spike (max 3 hits per side)!"
-                : "方向鍵或 WASD 移動跳躍，空白鍵／Enter 撲球與殺球（單邊最多 3 觸）！";
+                ? "Press ⌨ to view controls · P to pause"
+                : "按 ⌨ 查看鍵位 · P 暫停";
         }
 
         function resetRally(serveFrom) {
@@ -887,12 +1124,10 @@ window.MiniArcadeGames.honeyCatVolleyball = {
         function getLeftHorizontalInput() {
             const touch = getHeldTouchActions();
             const moveLeft =
-                isKeyDown("a") ||
-                (gameMode === "cpu" && isKeyDown("arrowleft")) ||
+                isKeyDown(keyBindings.player1.left) ||
                 touch.has("left");
             const moveRight =
-                isKeyDown("d") ||
-                (gameMode === "cpu" && isKeyDown("arrowright")) ||
+                isKeyDown(keyBindings.player1.right) ||
                 touch.has("right");
 
             if (moveLeft === moveRight) {
@@ -903,12 +1138,8 @@ window.MiniArcadeGames.honeyCatVolleyball = {
         }
 
         function getLeftVerticalAim() {
-            const up =
-                isKeyDown("w") ||
-                (gameMode === "cpu" && isKeyDown("arrowup"));
-            const down =
-                isKeyDown("s") ||
-                (gameMode === "cpu" && isKeyDown("arrowdown"));
+            const up = isKeyDown(keyBindings.player1.up);
+            const down = isKeyDown(keyBindings.player1.down);
 
             if (up === down) {
                 return 0;
@@ -918,8 +1149,8 @@ window.MiniArcadeGames.honeyCatVolleyball = {
         }
 
         function getRightHorizontalInput() {
-            const moveLeft = isKeyDown("arrowleft");
-            const moveRight = isKeyDown("arrowright");
+            const moveLeft = isKeyDown(keyBindings.player2.left);
+            const moveRight = isKeyDown(keyBindings.player2.right);
 
             if (moveLeft === moveRight) {
                 return 0;
@@ -929,8 +1160,8 @@ window.MiniArcadeGames.honeyCatVolleyball = {
         }
 
         function getRightVerticalAim() {
-            const up = isKeyDown("arrowup");
-            const down = isKeyDown("arrowdown");
+            const up = isKeyDown(keyBindings.player2.up);
+            const down = isKeyDown(keyBindings.player2.down);
 
             if (up === down) {
                 return 0;
@@ -2104,8 +2335,7 @@ window.MiniArcadeGames.honeyCatVolleyball = {
             // 持續按住跳躍鍵時落地可順暢續跳
             const touchActions = getHeldTouchActions();
             const leftWantsJump =
-                isKeyDown("w") ||
-                (gameMode === "cpu" && isKeyDown("arrowup")) ||
+                isKeyDown(keyBindings.player1.up) ||
                 touchActions.has("jump");
 
             if (leftWantsJump && leftCat.grounded && leftCat.diveTimer <= 0) {
@@ -2114,7 +2344,7 @@ window.MiniArcadeGames.honeyCatVolleyball = {
 
             if (
                 gameMode === "pvp" &&
-                isKeyDown("arrowup") &&
+                isKeyDown(keyBindings.player2.up) &&
                 rightCat.grounded &&
                 rightCat.diveTimer <= 0
             ) {
@@ -3244,6 +3474,52 @@ window.MiniArcadeGames.honeyCatVolleyball = {
 
             const key = getNormalizedKey(event);
 
+            if (capturingBinding) {
+                event.preventDefault();
+                if (key === "escape") {
+                    capturingBinding = null;
+                    keyboardSettingsFeedback.textContent = "";
+                    renderKeyboardBindings();
+                    return;
+                }
+
+                const conflictingBinding = Object.entries(keyBindings).some(
+                    ([player, bindings]) =>
+                        Object.entries(bindings).some(
+                            ([action, boundKey]) =>
+                                boundKey === key &&
+                                `${player}.${action}` !== capturingBinding
+                        )
+                );
+
+                if (
+                    !supportedBindingKeys.has(key) ||
+                    key === "p" ||
+                    conflictingBinding
+                ) {
+                    keyboardSettingsFeedback.textContent = conflictingBinding
+                        ? (isEn() ? "That key is already assigned." : "此按鍵已指派給其他操作。")
+                        : (isEn() ? "That key cannot be used here." : "此按鍵無法使用。");
+                    return;
+                }
+
+                const [player, action] = capturingBinding.split(".");
+                keyBindings[player][action] = key;
+                capturingBinding = null;
+                keyboardSettingsFeedback.textContent = isEn()
+                    ? "Keyboard controls saved."
+                    : "鍵盤設定已儲存。";
+                saveKeyboardBindings();
+                return;
+            }
+
+            if (!keyboardSettingsPanel.hidden) {
+                if (key === "escape") {
+                    setKeyboardSettingsOpen(false);
+                }
+                return;
+            }
+
             if (
                 event.target instanceof HTMLElement &&
                 (
@@ -3265,21 +3541,9 @@ window.MiniArcadeGames.honeyCatVolleyball = {
                 return;
             }
 
-            const controlKeys = [
-                "arrowleft",
-                "arrowright",
-                "arrowup",
-                "arrowdown",
-                "a",
-                "d",
-                "w",
-                "s",
-                " ",
-                "enter",
-                "z",
-                "f",
-                "/"
-            ];
+            const controlKeys = Object.values(keyBindings).flatMap(bindings =>
+                Object.values(bindings)
+            );
 
             if (!controlKeys.includes(key) || matchOver) {
                 return;
@@ -3295,28 +3559,20 @@ window.MiniArcadeGames.honeyCatVolleyball = {
             if (!event.repeat) {
                 api.reportValidAction?.();
 
-                if (gameMode === "cpu") {
-                    if (key === "w" || key === "arrowup") {
-                        tryJump(leftCat);
-                    } else if (
-                        key === " " ||
-                        key === "enter" ||
-                        key === "z" ||
-                        key === "f"
-                    ) {
-                        tryAction(leftCat, getLeftHorizontalInput());
-                    }
-                } else {
-                    // 雙人對戰：1P (WASD + F/Space/Z)、2P (方向鍵 + Enter / /)
-                    if (key === "w") {
-                        tryJump(leftCat);
-                    } else if (key === "f" || key === " " || key === "z") {
-                        tryAction(leftCat, getLeftHorizontalInput());
-                    } else if (key === "arrowup") {
-                        tryJump(rightCat);
-                    } else if (key === "enter" || key === "/") {
-                        tryAction(rightCat, getRightHorizontalInput());
-                    }
+                if (key === keyBindings.player1.up) {
+                    tryJump(leftCat);
+                } else if (key === keyBindings.player1.action) {
+                    tryAction(leftCat, getLeftHorizontalInput());
+                } else if (
+                    gameMode === "pvp" &&
+                    key === keyBindings.player2.up
+                ) {
+                    tryJump(rightCat);
+                } else if (
+                    gameMode === "pvp" &&
+                    key === keyBindings.player2.action
+                ) {
+                    tryAction(rightCat, getRightHorizontalInput());
                 }
             }
 
@@ -3343,6 +3599,38 @@ window.MiniArcadeGames.honeyCatVolleyball = {
             buttonBindings.forEach(({ button }) => {
                 button.classList.remove("is-pressed");
             });
+        }
+
+        function handleKeyboardSettingsButtonClick() {
+            setKeyboardSettingsOpen(keyboardSettingsPanel.hidden);
+        }
+
+        function handleKeyboardBindingsClick(event) {
+            const button = event.target.closest("[data-binding]");
+            if (!button || !keyboardBindings.contains(button)) {
+                return;
+            }
+
+            capturingBinding = button.dataset.binding;
+            keyboardSettingsFeedback.textContent = isEn()
+                ? "Press a key. Escape cancels."
+                : "請按下新按鍵；按 Esc 取消。";
+            renderKeyboardBindings();
+            button.focus();
+        }
+
+        function handleResetKeyboardBindings() {
+            keyBindings.player1 = { ...defaultKeyBindings.player1 };
+            keyBindings.player2 = { ...defaultKeyBindings.player2 };
+            capturingBinding = null;
+            keyboardSettingsFeedback.textContent = isEn()
+                ? "Default controls restored."
+                : "已恢復預設鍵盤設定。";
+            saveKeyboardBindings();
+        }
+
+        function handleCloseKeyboardSettings() {
+            setKeyboardSettingsOpen(false);
         }
 
         function handleModeChange() {
@@ -3415,6 +3703,22 @@ window.MiniArcadeGames.honeyCatVolleyball = {
             window.removeEventListener("blur", handleWindowBlur);
             window.removeEventListener("resize", draw);
             canvas.removeEventListener("pointerdown", handleCanvasPointerDown);
+            keyboardSettingsButton.removeEventListener(
+                "click",
+                handleKeyboardSettingsButtonClick
+            );
+            keyboardBindings.removeEventListener(
+                "click",
+                handleKeyboardBindingsClick
+            );
+            resetKeyboardBindingsButton.removeEventListener(
+                "click",
+                handleResetKeyboardBindings
+            );
+            closeKeyboardSettingsButton.removeEventListener(
+                "click",
+                handleCloseKeyboardSettings
+            );
             modeField.select.removeEventListener("change", handleModeChange);
             difficultyField.select.removeEventListener(
                 "change",
@@ -3447,6 +3751,19 @@ window.MiniArcadeGames.honeyCatVolleyball = {
         window.addEventListener("blur", handleWindowBlur);
         window.addEventListener("resize", draw);
         canvas.addEventListener("pointerdown", handleCanvasPointerDown);
+        keyboardSettingsButton.addEventListener(
+            "click",
+            handleKeyboardSettingsButtonClick
+        );
+        keyboardBindings.addEventListener("click", handleKeyboardBindingsClick);
+        resetKeyboardBindingsButton.addEventListener(
+            "click",
+            handleResetKeyboardBindings
+        );
+        closeKeyboardSettingsButton.addEventListener(
+            "click",
+            handleCloseKeyboardSettings
+        );
         modeField.select.addEventListener("change", handleModeChange);
         difficultyField.select.addEventListener(
             "change",
