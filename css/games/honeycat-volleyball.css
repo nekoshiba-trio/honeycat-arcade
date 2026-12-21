@@ -127,11 +127,23 @@
 .honeycat-volleyball-keyboard-row {
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    justify-content: flex-end;
     gap: 6px;
     min-height: 34px;
     color: var(--text-primary);
     font-size: 11px;
+}
+
+.honeycat-volleyball-keyboard-row > span {
+    margin-right: auto;
+}
+
+.honeycat-volleyball-keybinding-keys {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 4px;
+    min-width: 0;
 }
 
 .honeycat-volleyball-keybinding {
@@ -149,9 +161,21 @@
     cursor: pointer;
 }
 
+.honeycat-volleyball-keybinding-add {
+    min-width: 28px;
+    padding-right: 5px;
+    padding-left: 5px;
+}
+
 .honeycat-volleyball-keybinding.is-listening {
     border-color: var(--accent);
     color: var(--accent);
+}
+
+@media (max-width: 520px) {
+    .honeycat-volleyball-keyboard-bindings {
+        grid-template-columns: minmax(0, 1fr);
+    }
 }
 
 .honeycat-volleyball-keyboard-settings-footer {
