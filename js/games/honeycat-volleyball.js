@@ -144,7 +144,9 @@ window.MiniArcadeGames.honeyCatVolleyball = {
             "arrowdown",
             "arrowleft",
             "arrowright",
-            ..."abcdefghijklmnopqrstuvwxyz0123456789"
+            ..."abcdefghijklmnopqrstuvwxyz0123456789",
+            "mouseleft",
+            "mouseright"
         ]);
         const savedKeyBindingsSetting =
             window.MiniArcadeStorage.getSetting(KEY_BINDINGS_SETTING);
@@ -178,7 +180,12 @@ window.MiniArcadeGames.honeyCatVolleyball = {
                         bindingKeys.some(key =>
                             typeof key !== "string" ||
                             !supportedBindingKeys.has(key) ||
-                            key === "p"
+                            key === "p" ||
+                            (
+                                key.startsWith("mouse") &&
+                                action !== "up" &&
+                                action !== "action"
+                            )
                         )
                     ) {
                         return false;
@@ -490,8 +497,8 @@ window.MiniArcadeGames.honeyCatVolleyball = {
             ? "Keyboard controls"
             : "鍵盤操作設定";
         keyboardSettingsHelp.textContent = isEn()
-            ? "Solo mode combines both players' bindings; local 2-player mode keeps them separate. Add keys with + and click a key to remove it. P is reserved and keys must be unique."
-            : "單人模式會合併兩組按鍵；雙人模式則分開使用。按「＋」新增快捷鍵，點選已設定按鍵可移除。P 保留作為暫停鍵，按鍵不可重複指派。";
+            ? "Solo mode combines both players' bindings; local 2-player mode keeps them separate. Add keys with + and click a key to remove it. Mouse buttons can be assigned to jump or dive / spike. P is reserved and bindings must be unique."
+            : "單人模式會合併兩組按鍵；雙人模式則分開使用。按「＋」新增快捷鍵，點選已設定按鍵可移除。滑鼠按鍵可設定為跳躍或撲球／扣球。P 保留作為暫停鍵，按鍵不可重複指派。";
         keyboardBindings.className = "honeycat-volleyball-keyboard-bindings";
         keyboardSettingsFooter.className =
             "honeycat-volleyball-keyboard-settings-footer";
@@ -530,6 +537,8 @@ window.MiniArcadeGames.honeyCatVolleyball = {
                 arrowup: "↑",
                 arrowdown: "↓",
                 enter: "Enter",
+                mouseleft: isEn() ? "Mouse L" : "滑鼠左鍵",
+                mouseright: isEn() ? "Mouse R" : "滑鼠右鍵",
                 "/": "/",
                 "?": "?"
             };
@@ -708,6 +717,7 @@ window.MiniArcadeGames.honeyCatVolleyball = {
 
         const pressedKeys = new Set();
         const heldPointers = new Map();
+        const activeMouseBindings = new Map();
         const buttonBindings = [];
         const particles = [];
         const ballTrail = [];
@@ -3560,6 +3570,74 @@ window.MiniArcadeGames.honeyCatVolleyball = {
                 : event.key.toLowerCase();
         }
 
+        function addCapturedBinding(key) {
+            const conflictingBinding = Object.entries(keyBindings).some(
+                ([player, bindings]) =>
+                    Object.entries(bindings).some(
+                        ([action, boundKeys]) =>
+                            boundKeys.includes(key) &&
+                            `${player}.${action}` !== capturingBinding
+                    )
+            );
+
+            if (
+                !supportedBindingKeys.has(key) ||
+                key === "p" ||
+                conflictingBinding
+            ) {
+                keyboardSettingsFeedback.textContent = conflictingBinding
+                    ? (isEn() ? "That key is already assigned." : "此按鍵已指派給其他操作。")
+                    : (isEn() ? "That key cannot be used here." : "此按鍵無法使用。");
+                return;
+            }
+
+            const [player, action] = capturingBinding.split(".");
+            if (keyBindings[player][action].includes(key)) {
+                keyboardSettingsFeedback.textContent = isEn()
+                    ? "That action already includes this key."
+                    : "此操作已包含這個按鍵。";
+                return;
+            }
+
+            keyBindings[player][action].push(key);
+            capturingBinding = null;
+            keyboardSettingsFeedback.textContent = isEn()
+                ? "Shortcut added and saved."
+                : "快捷鍵已新增並儲存。";
+            saveKeyboardBindings();
+        }
+
+        function handlePointerBindingCapture(event) {
+            if (!capturingBinding || event.pointerType !== "mouse") {
+                return;
+            }
+
+            event.preventDefault();
+            event.stopPropagation();
+
+            const [, action] = capturingBinding.split(".");
+            if (action !== "up" && action !== "action") {
+                keyboardSettingsFeedback.textContent = isEn()
+                    ? "Mouse buttons can only be assigned to jump or dive / spike."
+                    : "滑鼠按鍵只能指派給跳躍或撲球／扣球。";
+                return;
+            }
+
+            const mouseBinding = event.button === 0
+                ? "mouseleft"
+                : event.button === 2
+                    ? "mouseright"
+                    : null;
+            if (!mouseBinding) {
+                keyboardSettingsFeedback.textContent = isEn()
+                    ? "Use the left or right mouse button."
+                    : "請使用滑鼠左鍵或右鍵。";
+                return;
+            }
+
+            addCapturedBinding(mouseBinding);
+        }
+
         function handleKeyDown(event) {
             if (event.ctrlKey || event.altKey || event.metaKey) {
                 return;
@@ -3576,40 +3654,7 @@ window.MiniArcadeGames.honeyCatVolleyball = {
                     return;
                 }
 
-                const conflictingBinding = Object.entries(keyBindings).some(
-                    ([player, bindings]) =>
-                        Object.entries(bindings).some(
-                            ([action, boundKeys]) =>
-                                boundKeys.includes(key) &&
-                                `${player}.${action}` !== capturingBinding
-                        )
-                );
-
-                if (
-                    !supportedBindingKeys.has(key) ||
-                    key === "p" ||
-                    conflictingBinding
-                ) {
-                    keyboardSettingsFeedback.textContent = conflictingBinding
-                        ? (isEn() ? "That key is already assigned." : "此按鍵已指派給其他操作。")
-                        : (isEn() ? "That key cannot be used here." : "此按鍵無法使用。");
-                    return;
-                }
-
-                const [player, action] = capturingBinding.split(".");
-                if (keyBindings[player][action].includes(key)) {
-                    keyboardSettingsFeedback.textContent = isEn()
-                        ? "That action already includes this key."
-                        : "此操作已包含這個按鍵。";
-                    return;
-                }
-
-                keyBindings[player][action].push(key);
-                capturingBinding = null;
-                keyboardSettingsFeedback.textContent = isEn()
-                    ? "Keyboard shortcut added and saved."
-                    : "快捷鍵已新增並儲存。";
-                saveKeyboardBindings();
+                addCapturedBinding(key);
                 return;
             }
 
@@ -3690,12 +3735,101 @@ window.MiniArcadeGames.honeyCatVolleyball = {
             if (event.pointerType === "touch") {
                 wrapper.classList.add("is-touch");
                 statusElement.textContent = getDefaultStatusText();
+                return;
+            }
+
+            if (event.pointerType !== "mouse" || matchOver) {
+                return;
+            }
+
+            const mouseBinding = event.button === 0
+                ? "mouseleft"
+                : event.button === 2
+                    ? "mouseright"
+                    : null;
+            if (!mouseBinding) {
+                return;
+            }
+
+            const controlKeys = Object.values(keyBindings).flatMap(bindings =>
+                Object.values(bindings).flat()
+            );
+            if (!controlKeys.includes(mouseBinding)) {
+                return;
+            }
+
+            try {
+                canvas.setPointerCapture(event.pointerId);
+            } catch {
+                // Synthetic events may not have an active pointer.
+            }
+            activeMouseBindings.set(event.pointerId, mouseBinding);
+            pressedKeys.add(mouseBinding);
+
+            if (paused) {
+                return;
+            }
+
+            api.reportValidAction?.();
+            if (isLeftActionKey("up", mouseBinding)) {
+                tryJump(leftCat);
+            } else if (isLeftActionKey("action", mouseBinding)) {
+                tryAction(leftCat, getLeftHorizontalInput());
+            } else if (
+                gameMode === "pvp" &&
+                keyBindings.player2.up.includes(mouseBinding)
+            ) {
+                tryJump(rightCat);
+            } else if (
+                gameMode === "pvp" &&
+                keyBindings.player2.action.includes(mouseBinding)
+            ) {
+                tryAction(rightCat, getRightHorizontalInput());
+            }
+
+            startAnimation();
+        }
+
+        function handleCanvasPointerUp(event) {
+            if (event.pointerType !== "mouse") {
+                return;
+            }
+
+            const mouseBinding = activeMouseBindings.get(event.pointerId);
+            if (!mouseBinding) {
+                return;
+            }
+
+            activeMouseBindings.delete(event.pointerId);
+            if (![...activeMouseBindings.values()].includes(mouseBinding)) {
+                pressedKeys.delete(mouseBinding);
+            }
+        }
+
+        function handleContextMenu(event) {
+            if (
+                capturingBinding ||
+                (
+                    keyboardSettingsPanel.contains(event.target) &&
+                    event.button === 2
+                ) ||
+                (
+                    canvas.contains(event.target) &&
+                    Object.values(keyBindings).some(bindings =>
+                        Object.values(bindings).some(keys =>
+                            keys.includes("mouseright")
+                        )
+                    )
+                )
+            ) {
+                event.preventDefault();
             }
         }
 
         function handleWindowBlur() {
             pressedKeys.clear();
             heldPointers.clear();
+            activeMouseBindings.clear();
             buttonBindings.forEach(({ button }) => {
                 button.classList.remove("is-pressed");
             });
@@ -3821,12 +3955,22 @@ window.MiniArcadeGames.honeyCatVolleyball = {
             stopAnimation();
             pressedKeys.clear();
             heldPointers.clear();
+            activeMouseBindings.clear();
 
             document.removeEventListener("keydown", handleKeyDown);
             document.removeEventListener("keyup", handleKeyUp);
+            document.removeEventListener(
+                "pointerdown",
+                handlePointerBindingCapture,
+                true
+            );
+            document.removeEventListener("contextmenu", handleContextMenu);
             window.removeEventListener("blur", handleWindowBlur);
             window.removeEventListener("resize", draw);
             canvas.removeEventListener("pointerdown", handleCanvasPointerDown);
+            canvas.removeEventListener("pointerup", handleCanvasPointerUp);
+            canvas.removeEventListener("pointercancel", handleCanvasPointerUp);
+            canvas.removeEventListener("lostpointercapture", handleCanvasPointerUp);
             keyboardSettingsButton.removeEventListener(
                 "click",
                 handleKeyboardSettingsButtonClick
@@ -3872,9 +4016,18 @@ window.MiniArcadeGames.honeyCatVolleyball = {
 
         document.addEventListener("keydown", handleKeyDown);
         document.addEventListener("keyup", handleKeyUp);
+        document.addEventListener(
+            "pointerdown",
+            handlePointerBindingCapture,
+            true
+        );
+        document.addEventListener("contextmenu", handleContextMenu);
         window.addEventListener("blur", handleWindowBlur);
         window.addEventListener("resize", draw);
         canvas.addEventListener("pointerdown", handleCanvasPointerDown);
+        canvas.addEventListener("pointerup", handleCanvasPointerUp);
+        canvas.addEventListener("pointercancel", handleCanvasPointerUp);
+        canvas.addEventListener("lostpointercapture", handleCanvasPointerUp);
         keyboardSettingsButton.addEventListener(
             "click",
             handleKeyboardSettingsButtonClick
