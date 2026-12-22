@@ -94,20 +94,11 @@ honeycat-arcade/
     ├── storage.js
     ├── suggestion.js
     ├── virtual-joystick.js
-    ├── games-manifest.js
-    ├── daily-challenge.js
     ├── utils/
     │   └── canvas-input.js
     └── games/
         ├── 2048.js
         ├── drive-ahead.js
-        ├── drive-ahead/
-        │   ├── physics.js
-        │   ├── vehicles.js
-        │   ├── arenas.js
-        │   ├── renderer.js
-        │   ├── sfx.js
-        │   └── ai.js
         ├── flappy-sky.js
         ├── honeycat-volleyball.js
         ├── minesweeper.js
@@ -346,12 +337,11 @@ Honeycat Arcade 是純前端專案，幾乎不需要額外依賴：
 <script src="js/games/minesweeper.js"></script>
 <script src="js/games/tetris.js"></script>
 <script src="js/games/flappy-sky.js"></script>
+<script src="js/games/drive-ahead.js"></script>
 <script src="js/games/honeycat-volleyball.js"></script>
 <script src="js/app.js"></script>
 <script src="js/footer.js"></script>
 ```
-
-Drive Ahead 的物理、車輛、競技場、繪圖、音效與 AI 腳本由遊戲清單按需依序載入，最後載入 `js/games/drive-ahead.js`。
 
 這樣做的目的是：
 
@@ -410,10 +400,9 @@ Drive Ahead 的物理、車輛、競技場、繪圖、音效與 AI 腳本由遊�
 
 ### 6. Drive Ahead
 
-- 在五種側視角競技場中駕駛六款特技車，透過翻轉與衝撞擊倒對手
-- 支援單人對戰（簡單 / 普通 / 挑戰）、本機雙人，以及最多三名 AI 逐步加入的 King of the Hill
-- 每場以五星為勝利目標；同時 KO 不計分並重置回合，回合 15 秒顯示突然死亡警告、20 秒啟動場地危險
-- 桌面使用 A / D（玩家 1）與方向鍵（玩家 2）操作，快速連按前進鍵可噴射氮氣；觸控裝置支援單人或雙人同時按住方向與氮氣按鈕
+- 在側視角競技場中駕駛特技車與對手對戰
+- 只有撞中對手駕駛頭部才得 1 分，一般車身碰撞不會得分，每次得分後重置回合
+- 先得 3 分者獲勝；若因同幀互中成為 3 : 3 則進入加賽（突然死亡），先命中者勝（加賽再次互中則重打）
 
 ### 7. 蜂蜜貓打排球（Honeycat Volleyball）
 

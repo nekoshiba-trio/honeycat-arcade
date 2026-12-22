@@ -2,7 +2,7 @@
  * Honeycat Arcade
  * Games Manifest
  *
- * 集中宣告遊戲的詮釋資料與靜態資源路徑，
+ * 集中宣告 7 款遊戲的詮釋資料與靜態資源路徑，
  * 供首頁遊戲庫渲染、每日挑戰、成就統計與按需懶載入（Lazy Loading）共用。
  */
 
@@ -68,19 +68,11 @@ window.MiniArcadeManifest = (() => {
             registryKey: "driveAhead",
             name: "Drive Ahead!",
             icon: "🏎️",
-            description: "駕駛特技車翻轉衝撞對手，收集五星並爭奪競技場勝利。",
+            description: "駕駛特技車跳躍衝撞，撞中對手駕駛頭部得分，先拿 3 分獲勝。",
             category: "Racing",
-            tags: ["單人 / 雙人", "觸控友善"],
+            tags: ["單人對戰", "虛擬搖桿"],
             styles: ["css/games/drive-ahead.css"],
-            scripts: [
-                "js/games/drive-ahead/physics.js",
-                "js/games/drive-ahead/vehicles.js",
-                "js/games/drive-ahead/arenas.js",
-                "js/games/drive-ahead/renderer.js",
-                "js/games/drive-ahead/sfx.js",
-                "js/games/drive-ahead/ai.js",
-                "js/games/drive-ahead.js"
-            ]
+            scripts: ["js/games/drive-ahead.js"]
         },
         {
             id: "honeycat-volleyball",
