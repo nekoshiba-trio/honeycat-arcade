@@ -180,12 +180,7 @@ window.MiniArcadeGames.honeyCatVolleyball = {
                         bindingKeys.some(key =>
                             typeof key !== "string" ||
                             !supportedBindingKeys.has(key) ||
-                            key === "p" ||
-                            (
-                                key.startsWith("mouse") &&
-                                action !== "up" &&
-                                action !== "action"
-                            )
+                            key === "p"
                         )
                     ) {
                         return false;
@@ -500,8 +495,8 @@ window.MiniArcadeGames.honeyCatVolleyball = {
             ? "Keyboard controls"
             : "鍵盤操作設定";
         keyboardSettingsHelp.textContent = isEn()
-            ? "Solo mode combines both players' bindings; local 2-player mode keeps them separate. Add keys with + and click a key to remove it. Mouse buttons can be assigned to jump or dive / spike. P is reserved and bindings must be unique."
-            : "單人模式會合併兩組按鍵；雙人模式則分開使用。按「＋」新增快捷鍵，點選已設定按鍵可移除。滑鼠按鍵可設定為跳躍或撲球／扣球。P 保留作為暫停鍵，按鍵不可重複指派。";
+            ? "Solo mode combines both players' bindings; local 2-player mode keeps them separate. Add keys with + and click a key to remove it. The left and right mouse buttons can be assigned to any action. P is reserved and bindings must be unique."
+            : "單人模式會合併兩組按鍵；雙人模式則分開使用。按「＋」新增快捷鍵，點選已設定按鍵可移除。滑鼠左鍵與右鍵皆可設定為選單中的任一操作。P 保留作為暫停鍵，按鍵不可重複指派。";
         keyboardBindings.className = "honeycat-volleyball-keyboard-bindings";
         keyboardSettingsFooter.className =
             "honeycat-volleyball-keyboard-settings-footer";
@@ -3674,14 +3669,6 @@ window.MiniArcadeGames.honeyCatVolleyball = {
 
             event.preventDefault();
             event.stopPropagation();
-
-            const [, action] = capturingBinding.split(".");
-            if (action !== "up" && action !== "action") {
-                keyboardSettingsFeedback.textContent = isEn()
-                    ? "Mouse buttons can only be assigned to jump or dive / spike."
-                    : "滑鼠按鍵只能指派給跳躍或撲球／扣球。";
-                return;
-            }
 
             const mouseBinding = event.button === 0
                 ? "mouseleft"
