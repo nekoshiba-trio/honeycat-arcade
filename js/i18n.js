@@ -254,7 +254,7 @@ window.MiniArcadeI18n = (() => {
             "game.flappy-sky.name": "Flappy Sky",
             "game.flappy-sky.description": "拍動翅膀穿越水管，在天空中飛得更遠。",
             "game.drive-ahead.name": "Drive Ahead!",
-            "game.drive-ahead.description": "駕駛特技車跳躍衝撞，撞中對手駕駛頭部得分，先拿 3 分獲勝。",
+            "game.drive-ahead.description": "駕駛特技車翻轉衝撞，擊倒對手並先取得 5 顆星獲勝。",
             "game.honeycat-volleyball.name": "蜂蜜貓打排球",
             "game.honeycat-volleyball.description": "操控三花貓跳躍、撲球與殺球，來一場經典沙灘排球對決。",
 
@@ -525,7 +525,7 @@ window.MiniArcadeI18n = (() => {
             "game.flappy-sky.name": "Flappy Sky",
             "game.flappy-sky.description": "Flap your wings through pipes and fly as far as you can.",
             "game.drive-ahead.name": "Drive Ahead!",
-            "game.drive-ahead.description": "Drive stunt cars, jump and ram your rival's helmet—first to 3 points wins.",
+            "game.drive-ahead.description": "Flip stunt cars, knock out your rivals, and be the first to earn five stars.",
             "game.honeycat-volleyball.name": "Honeycat Volleyball",
             "game.honeycat-volleyball.description": "Control the calico cat to jump, dive, and spike in a classic beach volleyball match.",
 

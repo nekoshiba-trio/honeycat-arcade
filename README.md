@@ -99,6 +99,13 @@ honeycat-arcade/
     └── games/
         ├── 2048.js
         ├── drive-ahead.js
+        ├── drive-ahead/
+        │   ├── physics.js
+        │   ├── vehicles.js
+        │   ├── arenas.js
+        │   ├── renderer.js
+        │   ├── sfx.js
+        │   └── ai.js
         ├── flappy-sky.js
         ├── honeycat-volleyball.js
         ├── minesweeper.js
@@ -337,11 +344,12 @@ Honeycat Arcade 是純前端專案，幾乎不需要額外依賴：
 <script src="js/games/minesweeper.js"></script>
 <script src="js/games/tetris.js"></script>
 <script src="js/games/flappy-sky.js"></script>
-<script src="js/games/drive-ahead.js"></script>
 <script src="js/games/honeycat-volleyball.js"></script>
 <script src="js/app.js"></script>
 <script src="js/footer.js"></script>
 ```
+
+Drive Ahead! 的物理、車輛、競技場、繪圖、音效與 AI 腳本由遊戲清單按需依序載入，最後載入 `js/games/drive-ahead.js`。
 
 這樣做的目的是：
 
@@ -400,9 +408,9 @@ Honeycat Arcade 是純前端專案，幾乎不需要額外依賴：
 
 ### 6. Drive Ahead
 
-- 在側視角競技場中駕駛特技車與對手對戰
-- 只有撞中對手駕駛頭部才得 1 分，一般車身碰撞不會得分，每次得分後重置回合
-- 先得 3 分者獲勝；若因同幀互中成為 3 : 3 則進入加賽（突然死亡），先命中者勝（加賽再次互中則重打）
+- 駕駛特技車翻轉並衝撞對手，或利用競技場危險擊倒對手得分
+- 支援單人對戰、本機雙人，以及 AI 陸續加入的 King of the Hill 模式
+- 先取得 5 顆星獲勝；支援鍵盤與多點觸控操作
 
 ### 7. 蜂蜜貓打排球（Honeycat Volleyball）
 
