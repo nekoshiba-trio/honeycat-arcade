@@ -1,0 +1,80 @@
+/**
+ * Honeycat Arcade
+ * Breakout Game Styles
+ */
+
+.breakout-game {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    width: min(100%, 820px);
+    margin: auto;
+}
+
+.breakout-canvas {
+    display: block;
+    width: min(100%, calc(92dvh - 190px));
+    max-height: 100%;
+    aspect-ratio: 38 / 23;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    background: #eaf0f5;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.09);
+    outline-offset: 4px;
+    touch-action: none;
+    cursor: crosshair;
+}
+
+.breakout-canvas:focus-visible {
+    outline: 2px solid var(--accent);
+}
+
+.breakout-status {
+    min-height: 1.4em;
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 13px;
+    line-height: 1.45;
+    text-align: center;
+}
+
+[data-theme="dark"] .breakout-canvas {
+    background: #202a35;
+}
+
+@media (max-width: 600px) {
+    .breakout-game {
+        gap: 8px;
+    }
+
+    .breakout-canvas {
+        width: 100%;
+        border-radius: 12px;
+    }
+
+    .breakout-status {
+        font-size: 12px;
+    }
+}
+
+@media (max-height: 560px) and (min-width: 560px) {
+    .breakout-game {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 150px;
+        align-items: center;
+        gap: 16px;
+        width: min(100%, 900px);
+    }
+
+    .breakout-canvas {
+        grid-column: 1;
+        grid-row: 1 / span 2;
+        width: min(100%, calc(96dvh - 100px));
+    }
+
+    .breakout-status {
+        grid-column: 2;
+        grid-row: 1;
+    }
+}
