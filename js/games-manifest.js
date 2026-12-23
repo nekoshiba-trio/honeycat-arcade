@@ -2,7 +2,7 @@
  * Honeycat Arcade
  * Games Manifest
  *
- * 集中宣告 7 款遊戲的詮釋資料與靜態資源路徑，
+ * 集中宣告 8 款遊戲的詮釋資料與靜態資源路徑，
  * 供首頁遊戲庫渲染、每日挑戰、成就統計與按需懶載入（Lazy Loading）共用。
  */
 
@@ -29,6 +29,17 @@ window.MiniArcadeManifest = (() => {
             tags: ["單人", "滑動操作"],
             styles: ["css/games/2048.css"],
             scripts: ["js/games/2048.js"]
+        },
+        {
+            id: "breakout",
+            registryKey: "breakout",
+            name: "打磚塊",
+            icon: "🧱",
+            description: "移動底板反彈小球，清除磚塊並接住掉落道具。",
+            category: "Arcade",
+            tags: ["單人", "觸控友善"],
+            styles: ["css/games/breakout.css"],
+            scripts: ["js/games/breakout.js"]
         },
         {
             id: "minesweeper",
