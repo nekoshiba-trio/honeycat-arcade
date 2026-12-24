@@ -32,7 +32,6 @@ Honeycat Arcade 目前是一個以「遊戲平台 + 獨立遊戲模組」為核�
 - 踩地雷（Minesweeper）
 - 俄羅斯方塊（Tetris）
 - Flappy Sky
-- Drive Ahead
 - 蜂蜜貓打排球（Honeycat Volleyball）
 
 未來計畫延伸的遊戲包括：
@@ -349,8 +348,6 @@ Honeycat Arcade 是純前端專案，幾乎不需要額外依賴：
 <script src="js/footer.js"></script>
 ```
 
-Drive Ahead! 的物理、車輛、競技場、繪圖、音效與 AI 腳本由遊戲清單按需依序載入，最後載入 `js/games/drive-ahead.js`。
-
 這樣做的目的是：
 
 - 簡化本機開發流程
@@ -406,13 +403,7 @@ Drive Ahead! 的物理、車輛、競技場、繪圖、音效與 AI 腳本由遊
 - 透過點擊或按空白鍵控制上升
 - 以穿越障礙物為目標
 
-### 6. Drive Ahead
-
-- 駕駛特技車翻轉並衝撞對手，或利用競技場危險擊倒對手得分
-- 支援單人對戰、本機雙人，以及 AI 陸續加入的 King of the Hill 模式
-- 先取得 5 顆星獲勝；支援鍵盤與多點觸控操作
-
-### 7. 蜂蜜貓打排球（Honeycat Volleyball）
+### 6. 蜂蜜貓打排球（Honeycat Volleyball）
 
 - 操控三花貓在沙灘球場上跳躍、撲球救球與空中殺球，讓蜂蜜排球落地於對手場地得分
 - 支援單人對戰電腦（超簡單 / 輕鬆 / 標準 / 挑戰 / 極限五種難度）與本機雙人同鍵盤對戰，並可選擇目標分數（5 / 10 / 15 分）
