@@ -646,34 +646,71 @@ def run_browser_smoke_test(port: int) -> list[str]:
                     update_status = page.evaluate(
                         """async () => {
                             const registration = await navigator.serviceWorker.getRegistration();
-                            await registration.update();
-                            const deadline = Date.now() + 30000;
-                            while (Date.now() < deadline) {
-                                const worker = registration.active;
-                                if (worker && worker.state === "activated") {
-                                    const status = await new Promise(resolve => {
-                                        const channel = new MessageChannel();
-                                        const timer = setTimeout(() => resolve(null), 3000);
-                                        channel.port1.onmessage = event => {
-                                            clearTimeout(timer);
-                                            resolve(event.data);
+                            const updateWorker = new Promise((resolve, reject) => {
+                                const timeout = setTimeout(
+                                    () => reject(new Error(
+                                        "Service worker update did not start"
+                                    )),
+                                    30000
+                                );
+                                registration.addEventListener(
+                                    "updatefound",
+                                    () => {
+                                        const worker = registration.installing;
+                                        if (!worker) {
+                                            clearTimeout(timeout);
+                                            reject(new Error(
+                                                "Service worker update started without an installing worker"
+                                            ));
+                                            return;
+                                        }
+                                        const handleStateChange = () => {
+                                            if (worker.state === "activated") {
+                                                clearTimeout(timeout);
+                                                resolve(worker);
+                                            } else if (worker.state === "redundant") {
+                                                clearTimeout(timeout);
+                                                reject(new Error(
+                                                    "Updated service worker became redundant before activation"
+                                                ));
+                                            }
                                         };
-                                        worker.postMessage(
-                                            { type: "GET_CACHE_STATUS" },
-                                            [channel.port2]
+                                        worker.addEventListener(
+                                            "statechange",
+                                            handleStateChange
                                         );
-                                    });
+                                        handleStateChange();
+                                    },
+                                    { once: true }
+                                );
+                            });
+                            await registration.update();
+                            const worker = await updateWorker;
+                            return await new Promise((resolve, reject) => {
+                                const channel = new MessageChannel();
+                                const timer = setTimeout(() => reject(new Error(
+                                    "Updated service worker did not report cache status"
+                                )), 5000);
+                                channel.port1.onmessage = event => {
+                                    clearTimeout(timer);
+                                    const status = event.data;
                                     if (
                                         status &&
                                         status.cacheName === "mini-arcade-v30" &&
                                         status.allCached
                                     ) {
-                                        return status;
+                                        resolve(status);
+                                    } else {
+                                        reject(new Error(
+                                            `Updated service worker cache is incomplete: ${JSON.stringify(status)}`
+                                        ));
                                     }
-                                }
-                                await new Promise(resolve => setTimeout(resolve, 200));
-                            }
-                            throw new Error("Updated service worker did not finish precaching");
+                                };
+                                worker.postMessage(
+                                    { type: "GET_CACHE_STATUS" },
+                                    [channel.port2]
+                                );
+                            });
                         }"""
                     )
                     cache_names = page.evaluate("caches.keys()")
