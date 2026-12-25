@@ -9,13 +9,14 @@
  */
 
 const CACHE_PREFIX = "mini-arcade-";
-const CACHE_NAME = `${CACHE_PREFIX}v26`;
+const CACHE_NAME = `${CACHE_PREFIX}v27`;
 const NETWORK_TIMEOUT_MS = 4500;
 
 const PRECACHE_ASSETS = [
     "./",
     "./index.html",
     "./suggestion.html",
+    "./sitemap.xml",
     "./manifest.json",
     "./assets/icons/favicon.svg",
     "./assets/icons/logo-app-icon.svg",

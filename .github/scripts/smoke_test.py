@@ -231,6 +231,49 @@ def check_official_urls_and_catalog() -> list[str]:
     return errors
 
 
+def check_home_seo() -> list[str]:
+    """Verify the homepage SEO foundation and index-only sitemap."""
+    errors: list[str] = []
+    index_path = REPO_ROOT / "index.html"
+    if not index_path.is_file():
+        return ["Missing index.html for homepage SEO check"]
+
+    index = index_path.read_text(encoding="utf-8")
+    official_url = "https://nekoshiba-trio.github.io/honeycat-arcade/"
+
+    title_match = re.search(r"<title>([^<]+)</title>", index, re.IGNORECASE)
+    if not title_match or not title_match.group(1).strip():
+        errors.append("index.html is missing a non-empty title")
+    if "name=\"description\"" not in index:
+        errors.append("index.html is missing meta description")
+    if f'href="{official_url}"' not in index:
+        errors.append("index.html canonical does not point to the official homepage")
+    if "application/ld+json" not in index:
+        errors.append("index.html is missing JSON-LD")
+    if '"@type": "WebSite"' not in index:
+        errors.append("index.html WebSite JSON-LD is missing")
+    if '"name": "Honeycat Arcade"' not in index:
+        errors.append("index.html JSON-LD name is not Honeycat Arcade")
+    if "property=\"og:" not in index:
+        errors.append("index.html is missing Open Graph metadata")
+
+    sitemap_path = REPO_ROOT / "sitemap.xml"
+    if not sitemap_path.is_file():
+        errors.append("Missing sitemap.xml")
+    else:
+        sitemap = sitemap_path.read_text(encoding="utf-8")
+        locs = re.findall(r"<loc>([^<]+)</loc>", sitemap)
+        if locs != [official_url]:
+            errors.append(
+                "sitemap.xml must contain only the official homepage before game pages exist"
+            )
+        if "<lastmod>" in sitemap:
+            errors.append("sitemap.xml must not add unverified lastmod values")
+
+    print("[static] Homepage SEO and sitemap check")
+    return errors
+
+
 def check_manifest_and_sw_assets() -> list[str]:
     """Verify game assets declared in js/games-manifest.js and sw.js PRECACHE_ASSETS exist."""
     errors: list[str] = []
@@ -558,6 +601,7 @@ def main() -> int:
     errors.extend(check_manifest_and_sw_assets())
     errors.extend(check_readme_links())
     errors.extend(check_official_urls_and_catalog())
+    errors.extend(check_home_seo())
 
     if args.browser:
         errors.extend(run_browser_smoke_test(args.port))
