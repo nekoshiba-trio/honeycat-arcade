@@ -208,12 +208,17 @@ async function matchFromCache(cache, request) {
 
     if (request.mode === "navigate") {
         const requestUrl = new URL(request.url);
-        if (requestUrl.pathname.endsWith("/")) {
-            const directoryIndex = new URL("index.html", requestUrl);
-            const cachedIndex = await cache.match(directoryIndex.href);
-            if (cachedIndex) {
-                return cachedIndex;
+        const directoryUrl = new URL(requestUrl.href);
+        directoryUrl.pathname = `${directoryUrl.pathname.replace(/\/?$/, "/")}`;
+        directoryUrl.search = "";
+        directoryUrl.hash = "";
+        const directoryIndex = new URL("index.html", directoryUrl);
+        const cachedIndex = await cache.match(directoryIndex.href);
+        if (cachedIndex) {
+            if (!requestUrl.pathname.endsWith("/")) {
+                return Response.redirect(directoryUrl.href, 301);
             }
+            return cachedIndex;
         }
     }
 

@@ -437,37 +437,38 @@ def run_browser_smoke_test(port: int) -> list[str]:
 
         sw_path = REPO_ROOT / "sw.js"
         current_sw = sw_path.read_text(encoding="utf-8")
-        legacy_sw = """const CACHE_NAME = "mini-arcade-v29";
-self.addEventListener("install", event => {
-    event.waitUntil(
-        caches.open(CACHE_NAME)
-            .then(cache => cache.put(
-                new URL("./__legacy_marker__", self.registration.scope).href,
-                new Response("legacy cache")
-            ))
-            .then(() => self.skipWaiting())
-    );
-});
-self.addEventListener("activate", event => {
-    event.waitUntil(self.clients.claim());
-});
-self.addEventListener("message", event => {
-    if (event.data && event.data.type === "GET_CACHE_STATUS") {
-        const response = {
-            type: "CACHE_STATUS",
-            cacheName: CACHE_NAME,
-            totalCount: 1,
-            cachedCount: 1,
-            allCached: true
-        };
-        if (event.ports && event.ports[0]) {
-            event.ports[0].postMessage(response);
-        } else if (event.source) {
-            event.source.postMessage(response);
+        legacy_sw, version_replacements = re.subn(
+            r'const CACHE_NAME = `\$\{CACHE_PREFIX\}v30`;',
+            'const CACHE_NAME = `${CACHE_PREFIX}v29`;',
+            current_sw,
+            count=1
+        )
+        directory_index_lookup = """    if (request.mode === "navigate") {
+        const requestUrl = new URL(request.url);
+        const directoryUrl = new URL(requestUrl.href);
+        directoryUrl.pathname = `${directoryUrl.pathname.replace(/\\/?$/, "/")}`;
+        directoryUrl.search = "";
+        directoryUrl.hash = "";
+        const directoryIndex = new URL("index.html", directoryUrl);
+        const cachedIndex = await cache.match(directoryIndex.href);
+        if (cachedIndex) {
+            if (!requestUrl.pathname.endsWith("/")) {
+                return Response.redirect(directoryUrl.href, 301);
+            }
+            return cachedIndex;
         }
     }
-});
+
 """
+        legacy_sw, lookup_replacements = legacy_sw.replace(
+            directory_index_lookup,
+            "",
+            1
+        ), legacy_sw.count(directory_index_lookup)
+        if version_replacements != 1 or lookup_replacements != 1:
+            raise RuntimeError(
+                "Could not derive the previous v29 Service Worker from sw.js"
+            )
         (site_root / "sw.js").write_text(legacy_sw, encoding="utf-8")
         server_proc = subprocess.Popen(
             [sys.executable, "-m", "http.server", str(port), "--bind", "127.0.0.1"],
@@ -574,11 +575,50 @@ self.addEventListener("message", event => {
                         }""",
                         timeout=15000
                     )
-                    old_cache_ready = page.evaluate(
-                        """async () => (await caches.keys()).includes("mini-arcade-v29")"""
+                    old_cache_status = page.evaluate(
+                        """async () => {
+                            const registration = await navigator.serviceWorker.ready;
+                            const worker = registration.active;
+                            return await new Promise(resolve => {
+                                const channel = new MessageChannel();
+                                const timer = setTimeout(() => resolve(null), 5000);
+                                channel.port1.onmessage = event => {
+                                    clearTimeout(timer);
+                                    resolve(event.data);
+                                };
+                                worker.postMessage(
+                                    { type: "GET_CACHE_STATUS" },
+                                    [channel.port2]
+                                );
+                            });
+                        }"""
                     )
-                    if not old_cache_ready:
-                        errors.append("Legacy service worker did not create its v29 cache")
+                    if (
+                        not old_cache_status
+                        or old_cache_status.get("cacheName") != "mini-arcade-v29"
+                        or not old_cache_status.get("allCached")
+                    ):
+                        errors.append(
+                            "Previous v29 Service Worker did not precache all "
+                            "declared app assets"
+                        )
+
+                    context.set_offline(True)
+                    legacy_home_response = page.goto(
+                        f"{base_url}/",
+                        wait_until="load",
+                        timeout=15000
+                    )
+                    if (
+                        legacy_home_response is None
+                        or legacy_home_response.status != 200
+                        or page.locator("#gameGrid").count() != 1
+                    ):
+                        errors.append(
+                            "Previous v29 Service Worker did not serve the cached "
+                            "homepage while offline"
+                        )
+                    context.set_offline(False)
 
                     storage_before = page.evaluate(
                         """() => {
@@ -693,67 +733,88 @@ self.addEventListener("message", event => {
                     for game in registered_games:
                         game_id = game["id"]
                         expected_name = game["name"]
-                        response = page.goto(
-                            f"{base_url}/games/{game_id}/",
-                            wait_until="load",
-                            timeout=15000
-                        )
-                        if response is None or response.status != 200:
-                            errors.append(
-                                f"Offline SEO route for {game_id} returned "
-                                f"{None if response is None else response.status}"
-                            )
-                            continue
-                        heading = page.locator("h1").first.inner_text().strip()
-                        canonical = page.locator(
-                            'link[rel="canonical"]'
-                        ).get_attribute("href")
                         expected_canonical = (
                             "https://nekoshiba-trio.github.io/honeycat-arcade/"
                             f"games/{game_id}/"
                         )
-                        if heading != expected_name:
-                            errors.append(
-                                f"Offline SEO route for {game_id} showed heading {heading!r}, "
-                                f"expected {expected_name!r}"
+                        for route in (
+                            f"{base_url}/games/{game_id}/",
+                            f"{base_url}/games/{game_id}"
+                        ):
+                            response = page.goto(
+                                route,
+                                wait_until="load",
+                                timeout=15000
                             )
-                        if canonical != expected_canonical:
-                            errors.append(
-                                f"Offline SEO route for {game_id} has canonical {canonical!r}"
-                            )
-                        if page.url != f"{base_url}/games/{game_id}/":
-                            errors.append(
-                                f"Offline SEO route for {game_id} navigated to {page.url}"
-                            )
-                        seo_resource_paths = page.evaluate(
-                            """() => Array.from(
-                                document.querySelectorAll(
-                                    'link[rel="stylesheet"], script[src]'
+                            route_label = route.removeprefix(base_url)
+                            if response is None or response.status != 200:
+                                errors.append(
+                                    f"Offline SEO route {route_label} for {game_id} "
+                                    f"returned {None if response is None else response.status}"
                                 )
-                            ).map(element => new URL(
-                                element.href || element.src,
-                                document.baseURI
-                            )).filter(url => url.origin === location.origin)
-                              .map(url => url.pathname)"""
-                        )
-                        escaped_seo_resources = [
-                            path for path in seo_resource_paths
-                            if not path.startswith(f"{base_path}/")
-                        ]
-                        if escaped_seo_resources:
-                            errors.append(
-                                f"Offline SEO page {game_id} loads resources outside "
-                                "the GitHub Pages subpath: "
-                                + ", ".join(escaped_seo_resources)
+                                continue
+                            heading = page.locator("h1").first.inner_text().strip()
+                            canonical = page.locator(
+                                'link[rel="canonical"]'
+                            ).get_attribute("href")
+                            if heading != expected_name:
+                                errors.append(
+                                    f"Offline SEO route {route_label} showed heading "
+                                    f"{heading!r}, expected {expected_name!r}"
+                                )
+                            if canonical != expected_canonical:
+                                errors.append(
+                                    f"Offline SEO route {route_label} has canonical "
+                                    f"{canonical!r}"
+                                )
+                            expected_route = (
+                                route if route.endswith("/")
+                                else f"{route}/"
                             )
-                        print(f"[browser] Verified direct offline SEO page: {game_id}")
+                            if page.url != expected_route:
+                                errors.append(
+                                    f"Offline SEO route {route_label} navigated to {page.url}, "
+                                    f"expected {expected_route}"
+                                )
+                            seo_resource_paths = page.evaluate(
+                                """() => Array.from(
+                                    document.querySelectorAll(
+                                        'link[rel="stylesheet"], script[src]'
+                                    )
+                                ).map(element => new URL(
+                                    element.href || element.src,
+                                    document.baseURI
+                                )).filter(url => url.origin === location.origin)
+                                  .map(url => url.pathname)"""
+                            )
+                            escaped_seo_resources = [
+                                path for path in seo_resource_paths
+                                if not path.startswith(f"{base_path}/")
+                            ]
+                            if escaped_seo_resources:
+                                errors.append(
+                                    f"Offline SEO page {route_label} loads resources outside "
+                                    "the GitHub Pages subpath: "
+                                    + ", ".join(escaped_seo_resources)
+                                )
+                            print(
+                                f"[browser] Verified direct offline SEO page "
+                                f"({route_label}): {game_id}"
+                            )
 
-                        page.locator(".seo-game-footer a").click()
-                        page.wait_for_url(f"{base_url}/", timeout=5000)
-                        if page.locator("h1").count() == 0:
-                            errors.append(
-                                f"Offline return link from {game_id} did not render the homepage"
-                            )
+                            footer_link = page.locator(".seo-game-footer a")
+                            if footer_link.count() != 1:
+                                errors.append(
+                                    f"Offline SEO route {route_label} for {game_id} "
+                                    f"did not render its footer link at {page.url}"
+                                )
+                                continue
+                            footer_link.click()
+                            page.wait_for_url(f"{base_url}/", timeout=5000)
+                            if page.locator("h1").count() == 0:
+                                errors.append(
+                                    f"Offline return link from {game_id} did not render the homepage"
+                                )
 
                     page.goto(f"{base_url}/", wait_until="load", timeout=15000)
                     for game in registered_games:
