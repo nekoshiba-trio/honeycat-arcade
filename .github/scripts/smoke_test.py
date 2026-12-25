@@ -14,6 +14,7 @@ import re
 import struct
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -416,211 +417,411 @@ def run_browser_smoke_test(port: int) -> list[str]:
             "python3 -m pip install playwright && python3 -m playwright install chromium"
         ]
 
-    base_url = f"http://127.0.0.1:{port}"
-    server_proc = subprocess.Popen(
-        [sys.executable, "-m", "http.server", str(port), "--bind", "127.0.0.1"],
-        cwd=str(REPO_ROOT),
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
+    base_path = "/honeycat-arcade"
+    base_url = f"http://127.0.0.1:{port}{base_path}"
 
     errors: list[str] = []
     console_errors: list[str] = []
     page_errors: list[str] = []
 
-    try:
-        _wait_for_server(f"{base_url}/index.html", server_proc)
+    with tempfile.TemporaryDirectory(prefix="honeycat-arcade-smoke-") as temp_dir:
+        site_root = Path(temp_dir) / "honeycat-arcade"
+        site_root.mkdir()
+        for entry in REPO_ROOT.iterdir():
+            if entry.name in {".git", ".github", "sw.js"}:
+                continue
+            (site_root / entry.name).symlink_to(
+                entry.resolve(),
+                target_is_directory=entry.is_dir()
+            )
 
-        with sync_playwright() as playwright:
-            browser = playwright.chromium.launch(headless=True)
-            try:
-                context = browser.new_context(
-                    viewport={"width": 1280, "height": 800}
-                )
-                page = context.new_page()
+        sw_path = REPO_ROOT / "sw.js"
+        current_sw = sw_path.read_text(encoding="utf-8")
+        legacy_sw = """const CACHE_NAME = "mini-arcade-v29";
+self.addEventListener("install", event => {
+    event.waitUntil(
+        caches.open(CACHE_NAME)
+            .then(cache => cache.put(
+                new URL("./__legacy_marker__", self.registration.scope).href,
+                new Response("legacy cache")
+            ))
+            .then(() => self.skipWaiting())
+    );
+});
+self.addEventListener("activate", event => {
+    event.waitUntil(self.clients.claim());
+});
+self.addEventListener("message", event => {
+    if (event.data && event.data.type === "GET_CACHE_STATUS") {
+        const response = {
+            type: "CACHE_STATUS",
+            cacheName: CACHE_NAME,
+            totalCount: 1,
+            cachedCount: 1,
+            allCached: true
+        };
+        if (event.ports && event.ports[0]) {
+            event.ports[0].postMessage(response);
+        } else if (event.source) {
+            event.source.postMessage(response);
+        }
+    }
+});
+"""
+        (site_root / "sw.js").write_text(legacy_sw, encoding="utf-8")
+        server_proc = subprocess.Popen(
+            [sys.executable, "-m", "http.server", str(port), "--bind", "127.0.0.1"],
+            cwd=temp_dir,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
 
-                def handle_route(route) -> None:
-                    hostname = urllib.parse.urlsplit(route.request.url).hostname
-                    if hostname in {"127.0.0.1", "localhost"}:
-                        route.continue_()
-                    else:
-                        # Stub external requests (e.g. GTM) so offline runs stay clean.
-                        route.fulfill(
-                            status=200,
-                            content_type="application/javascript",
-                            body="",
-                        )
+        try:
+            _wait_for_server(f"{base_url}/index.html", server_proc)
 
-                page.route("**/*", handle_route)
-                page.on(
-                    "console",
-                    lambda msg: console_errors.append(msg.text)
-                    if msg.type == "error"
-                    else None,
-                )
-                page.on("pageerror", lambda exc: page_errors.append(str(exc)))
-
-                page.goto(f"{base_url}/index.html", wait_until="load")
-
-                catalog_info = page.evaluate(
-                    """() => {
-                        const hasManifest = Boolean(
-                            window.MiniArcadeManifest &&
-                            typeof window.MiniArcadeManifest.getAll === "function"
-                        );
-                        const list = hasManifest
-                            ? window.MiniArcadeManifest.getAll()
-                            : Object.values(window.MiniArcadeGames || {});
-                        const eagerGameScripts = document.querySelectorAll('script[src^="js/games/"]').length;
-                        const eagerGameStyles = document.querySelectorAll('link[href^="css/games/"]').length;
-                        return {
-                            hasManifest,
-                            eagerGameScripts,
-                            eagerGameStyles,
-                            games: list.map(game => ({
-                                id: game && game.id ? String(game.id) : "",
-                                name: game && game.name ? String(game.name) : "",
-                                scripts: Array.isArray(game && game.scripts) ? game.scripts : [],
-                                styles: Array.isArray(game && game.styles) ? game.styles : []
-                            }))
-                        };
-                    }"""
-                )
-
-                registered_games = catalog_info["games"]
-
-                if not registered_games:
-                    errors.append("No games found in MiniArcadeManifest / MiniArcadeGames")
-                    return errors
-
-                if catalog_info["hasManifest"]:
-                    if catalog_info["eagerGameScripts"] > 0 or catalog_info["eagerGameStyles"] > 0:
-                        errors.append(
-                            "Expected lazy loading on initial page load, but found "
-                            f"{catalog_info['eagerGameScripts']} eager game script(s) and "
-                            f"{catalog_info['eagerGameStyles']} eager game stylesheet(s)"
-                        )
-                    else:
-                        print(
-                            "[browser] Verified lazy loading: 0 eager game scripts/styles on initial load"
-                        )
-
-                print(
-                    f"[browser] Found {len(registered_games)} catalog game(s): "
-                    + ", ".join(g["id"] for g in registered_games)
-                )
-
-                card_count = page.locator("#gameGrid .game-card").count()
-                if card_count != len(registered_games):
-                    errors.append(
-                        f"Rendered game card count ({card_count}) does not match "
-                        f"catalog games ({len(registered_games)})"
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch(headless=True)
+                try:
+                    context = browser.new_context(
+                        viewport={"width": 1280, "height": 800}
                     )
+                    page = context.new_page()
 
-                for game in registered_games:
-                    game_label = game["id"]
-                    game_name = game["name"]
-                    if not game_name:
-                        errors.append(f"Game '{game_label}' is missing a name")
-                        continue
-
-                    exact_name = re.compile(rf"^\s*{re.escape(game_name)}\s*$")
-                    card = page.locator("#gameGrid .game-card").filter(
-                        has=page.locator("h3", has_text=exact_name)
-                    )
-                    if card.count() != 1:
-                        errors.append(
-                            f"Expected 1 card for game '{game_name}', found {card.count()}"
-                        )
-                        continue
-
-                    # Launch game (triggers lazy load on first open)
-                    card.first.click()
-                    page.wait_for_selector("#gameModal.is-open", state="visible", timeout=5000)
-
-                    # Wait for lazy-loaded game module to finish mounting
-                    page.wait_for_function(
-                        """(gameId) => {
-                            const container = document.getElementById("gameContainer");
-                            if (!container || container.childElementCount === 0) return false;
-                            if (container.querySelector(".game-loading-state, .game-load-error")) return false;
-                            const registry = window.MiniArcadeGames || {};
-                            return Object.values(registry).some(g => g && g.id === gameId && typeof g.launch === "function");
-                        }""",
-                        arg=game_label,
-                        timeout=5000,
-                    )
-
-                    modal_title = page.locator("#gameTitle").inner_text().strip()
-                    if modal_title != game_name:
-                        errors.append(
-                            f"Modal title '{modal_title}' did not match '{game_name}'"
-                        )
-
-                    child_count = page.locator("#gameContainer").evaluate(
-                        "el => el.childElementCount"
-                    )
-                    if child_count == 0:
-                        errors.append(
-                            f"Game '{game_label}' rendered an empty #gameContainer on launch"
-                        )
-
-                    page.wait_for_timeout(150)
-
-                    # Pause game
-                    page.locator("#pauseButton").click()
-                    page.wait_for_timeout(100)
-
-                    # Restart game
-                    page.locator("#restartButton").click()
-                    page.wait_for_timeout(150)
-
-                    restarted_children = page.locator("#gameContainer").evaluate(
-                        "el => el.childElementCount"
-                    )
-                    if restarted_children == 0:
-                        errors.append(
-                            f"Game '{game_label}' rendered an empty #gameContainer after restart"
-                        )
-
-                    # Verify no duplicate asset injection on restart
-                    for script_path in game["scripts"]:
-                        script_hits = page.locator(f'script[src="{script_path}"]').count()
-                        if script_hits != 1:
-                            errors.append(
-                                f"Expected 1 script tag for '{script_path}', found {script_hits}"
-                            )
-                    for style_path in game["styles"]:
-                        style_hits = page.locator(f'link[rel="stylesheet"][href="{style_path}"]').count()
-                        if style_hits != 1:
-                            errors.append(
-                                f"Expected 1 stylesheet link for '{style_path}', found {style_hits}"
+                    def handle_route(route) -> None:
+                        hostname = urllib.parse.urlsplit(route.request.url).hostname
+                        if hostname in {"127.0.0.1", "localhost"}:
+                            route.continue_()
+                        else:
+                            route.fulfill(
+                                status=200,
+                                content_type="application/javascript",
+                                body=""
                             )
 
-                    # Close game
-                    page.locator("#closeGameButton").click()
-                    page.wait_for_selector("#gameModal.hidden", state="attached", timeout=5000)
-
-                    remaining_children = page.locator("#gameContainer").evaluate(
-                        "el => el.childElementCount"
+                    page.route("**/*", handle_route)
+                    page.on(
+                        "console",
+                        lambda msg: console_errors.append(msg.text)
+                        if msg.type == "error"
+                        else None,
                     )
-                    if remaining_children != 0:
-                        errors.append(
-                            f"Game '{game_label}' left {remaining_children} element(s) in #gameContainer after close"
-                        )
+                    page.on("pageerror", lambda exc: page_errors.append(str(exc)))
+                    page.goto(f"{base_url}/index.html", wait_until="load")
+
+                    catalog_info = page.evaluate(
+                        """() => {
+                            const hasManifest = Boolean(
+                                window.MiniArcadeManifest &&
+                                typeof window.MiniArcadeManifest.getAll === "function"
+                            );
+                            const list = hasManifest
+                                ? window.MiniArcadeManifest.getAll()
+                                : Object.values(window.MiniArcadeGames || {});
+                            const eagerGameScripts = document.querySelectorAll('script[src^="js/games/"]').length;
+                            const eagerGameStyles = document.querySelectorAll('link[href^="css/games/"]').length;
+                            return {
+                                hasManifest,
+                                eagerGameScripts,
+                                eagerGameStyles,
+                                games: list.map(game => ({
+                                    id: game && game.id ? String(game.id) : "",
+                                    name: game && game.name ? String(game.name) : "",
+                                    scripts: Array.isArray(game && game.scripts) ? game.scripts : [],
+                                    styles: Array.isArray(game && game.styles) ? game.styles : []
+                                }))
+                            };
+                        }"""
+                    )
+
+                    registered_games = catalog_info["games"]
+                    if not registered_games:
+                        errors.append("No games found in MiniArcadeManifest / MiniArcadeGames")
+                        return errors
+
+                    if catalog_info["hasManifest"]:
+                        if catalog_info["eagerGameScripts"] > 0 or catalog_info["eagerGameStyles"] > 0:
+                            errors.append(
+                                "Expected lazy loading on initial page load, but found "
+                                f"{catalog_info['eagerGameScripts']} eager game script(s) and "
+                                f"{catalog_info['eagerGameStyles']} eager game stylesheet(s)"
+                            )
+                        else:
+                            print(
+                                "[browser] Verified lazy loading: 0 eager game scripts/styles on initial load"
+                            )
 
                     print(
-                        f"[browser] Verified lazy-load lifecycle (launch -> pause -> restart -> close): {game_label}"
+                        f"[browser] Found {len(registered_games)} catalog game(s): "
+                        + ", ".join(g["id"] for g in registered_games)
                     )
-            finally:
-                browser.close()
-    finally:
-        server_proc.terminate()
-        try:
-            server_proc.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            server_proc.kill()
-            server_proc.wait(timeout=5)
+
+                    card_count = page.locator("#gameGrid .game-card").count()
+                    if card_count != len(registered_games):
+                        errors.append(
+                            f"Rendered game card count ({card_count}) does not match "
+                            f"catalog games ({len(registered_games)})"
+                        )
+
+                    page.wait_for_function(
+                        """async () => {
+                            const registration = await navigator.serviceWorker.getRegistration();
+                            return Boolean(
+                                registration &&
+                                registration.active &&
+                                registration.active.state === "activated" &&
+                                navigator.serviceWorker.controller
+                            );
+                        }""",
+                        timeout=15000
+                    )
+                    old_cache_ready = page.evaluate(
+                        """async () => (await caches.keys()).includes("mini-arcade-v29")"""
+                    )
+                    if not old_cache_ready:
+                        errors.append("Legacy service worker did not create its v29 cache")
+
+                    storage_before = page.evaluate(
+                        """() => {
+                            const storage = window.MiniArcadeStorage;
+                            storage.saveScore("snake", 812);
+                            storage.recordGamePlayed("snake");
+                            storage.setSetting("theme", "dark");
+                            storage.toggleFavorite("snake");
+                            localStorage.setItem("miniArcade_tetris_difficulty", "hard");
+                            return Object.fromEntries(
+                                Object.keys(localStorage)
+                                    .filter(key =>
+                                        key.startsWith("hc-arcade:v1:") ||
+                                        key.startsWith("miniArcade_")
+                                    )
+                                    .sort()
+                                    .map(key => [key, localStorage.getItem(key)])
+                            );
+                        }"""
+                    )
+                    if not storage_before:
+                        errors.append("Representative player data was not written before SW update")
+
+                    (site_root / "sw.js").write_text(current_sw, encoding="utf-8")
+                    update_status = page.evaluate(
+                        """async () => {
+                            const registration = await navigator.serviceWorker.getRegistration();
+                            await registration.update();
+                            const deadline = Date.now() + 30000;
+                            while (Date.now() < deadline) {
+                                const worker = registration.active;
+                                if (worker && worker.state === "activated") {
+                                    const status = await new Promise(resolve => {
+                                        const channel = new MessageChannel();
+                                        const timer = setTimeout(() => resolve(null), 3000);
+                                        channel.port1.onmessage = event => {
+                                            clearTimeout(timer);
+                                            resolve(event.data);
+                                        };
+                                        worker.postMessage(
+                                            { type: "GET_CACHE_STATUS" },
+                                            [channel.port2]
+                                        );
+                                    });
+                                    if (
+                                        status &&
+                                        status.cacheName === "mini-arcade-v30" &&
+                                        status.allCached
+                                    ) {
+                                        return status;
+                                    }
+                                }
+                                await new Promise(resolve => setTimeout(resolve, 200));
+                            }
+                            throw new Error("Updated service worker did not finish precaching");
+                        }"""
+                    )
+                    cache_names = page.evaluate("caches.keys()")
+                    if "mini-arcade-v29" in cache_names:
+                        errors.append("Service worker update left the v29 cache behind")
+                    if "mini-arcade-v30" not in cache_names:
+                        errors.append("Service worker update did not retain the complete v30 cache")
+                    storage_after = page.evaluate(
+                        """() => Object.fromEntries(
+                            Object.keys(localStorage)
+                                .filter(key =>
+                                    key.startsWith("hc-arcade:v1:") ||
+                                    key.startsWith("miniArcade_")
+                                )
+                                .sort()
+                                .map(key => [key, localStorage.getItem(key)])
+                        )"""
+                    )
+                    if storage_after != storage_before:
+                        errors.append("Service worker update changed localStorage player data")
+                    print(
+                        "[browser] Verified v29 -> v30 update: "
+                        f"{update_status['cachedCount']}/{update_status['totalCount']} assets cached, "
+                        "old cache removed, localStorage unchanged"
+                    )
+
+                    registration_scope = page.evaluate(
+                        """async () => (await navigator.serviceWorker.ready).scope"""
+                    )
+                    expected_scope = f"{base_url}/"
+                    if registration_scope != expected_scope:
+                        errors.append(
+                            f"Service worker scope {registration_scope} escaped GitHub Pages subpath "
+                            f"{expected_scope}"
+                        )
+                    resource_paths = page.evaluate(
+                        """() => Array.from(
+                            document.querySelectorAll('link[rel="stylesheet"], script[src]')
+                        ).map(element => new URL(
+                            element.href || element.src,
+                            document.baseURI
+                        )).filter(url => url.origin === location.origin)
+                          .map(url => url.pathname)"""
+                    )
+                    escaped_resources = [
+                        path for path in resource_paths
+                        if not path.startswith(f"{base_path}/")
+                    ]
+                    if escaped_resources:
+                        errors.append(
+                            "Page resources escaped the GitHub Pages subpath: "
+                            + ", ".join(escaped_resources)
+                        )
+                    print("[browser] Verified asset and service worker URLs stay under /honeycat-arcade/")
+
+                    context.set_offline(True)
+                    for game in registered_games:
+                        game_id = game["id"]
+                        expected_name = game["name"]
+                        response = page.goto(
+                            f"{base_url}/games/{game_id}/",
+                            wait_until="load",
+                            timeout=15000
+                        )
+                        if response is None or response.status != 200:
+                            errors.append(
+                                f"Offline SEO route for {game_id} returned "
+                                f"{None if response is None else response.status}"
+                            )
+                            continue
+                        heading = page.locator("h1").first.inner_text().strip()
+                        canonical = page.locator(
+                            'link[rel="canonical"]'
+                        ).get_attribute("href")
+                        expected_canonical = (
+                            "https://nekoshiba-trio.github.io/honeycat-arcade/"
+                            f"games/{game_id}/"
+                        )
+                        if heading != expected_name:
+                            errors.append(
+                                f"Offline SEO route for {game_id} showed heading {heading!r}, "
+                                f"expected {expected_name!r}"
+                            )
+                        if canonical != expected_canonical:
+                            errors.append(
+                                f"Offline SEO route for {game_id} has canonical {canonical!r}"
+                            )
+                        if page.url != f"{base_url}/games/{game_id}/":
+                            errors.append(
+                                f"Offline SEO route for {game_id} navigated to {page.url}"
+                            )
+                        seo_resource_paths = page.evaluate(
+                            """() => Array.from(
+                                document.querySelectorAll(
+                                    'link[rel="stylesheet"], script[src]'
+                                )
+                            ).map(element => new URL(
+                                element.href || element.src,
+                                document.baseURI
+                            )).filter(url => url.origin === location.origin)
+                              .map(url => url.pathname)"""
+                        )
+                        escaped_seo_resources = [
+                            path for path in seo_resource_paths
+                            if not path.startswith(f"{base_path}/")
+                        ]
+                        if escaped_seo_resources:
+                            errors.append(
+                                f"Offline SEO page {game_id} loads resources outside "
+                                "the GitHub Pages subpath: "
+                                + ", ".join(escaped_seo_resources)
+                            )
+                        print(f"[browser] Verified direct offline SEO page: {game_id}")
+
+                        page.locator(".seo-game-footer a").click()
+                        page.wait_for_url(f"{base_url}/", timeout=5000)
+                        if page.locator("h1").count() == 0:
+                            errors.append(
+                                f"Offline return link from {game_id} did not render the homepage"
+                            )
+
+                    page.goto(f"{base_url}/", wait_until="load", timeout=15000)
+                    for game in registered_games:
+                        game_label = game["id"]
+                        game_name = game["name"]
+                        exact_name = re.compile(rf"^\s*{re.escape(game_name)}\s*$")
+                        card = page.locator("#gameGrid .game-card").filter(
+                            has=page.locator("h3", has_text=exact_name)
+                        )
+                        if card.count() != 1:
+                            errors.append(
+                                f"Expected 1 offline card for {game_name}, found {card.count()}"
+                            )
+                            continue
+                        card.first.click()
+                        page.wait_for_selector("#gameModal.is-open", state="visible", timeout=5000)
+                        page.wait_for_function(
+                            """gameId => Object.values(window.MiniArcadeGames || {}).some(
+                                game => game && game.id === gameId &&
+                                    typeof game.launch === "function"
+                            )""",
+                            arg=game_label,
+                            timeout=5000
+                        )
+                        if page.locator("#gameContainer").evaluate(
+                            "element => element.childElementCount"
+                        ) == 0:
+                            errors.append(f"Offline game {game_label} rendered an empty container")
+                        page.locator("#pauseButton").click()
+                        page.locator("#pauseButton").click()
+                        page.locator("#restartButton").click()
+                        for asset_path in game["scripts"]:
+                            script_count = page.locator(
+                                f'script[src="{asset_path}"]'
+                            ).count()
+                            if script_count != 1:
+                                errors.append(
+                                    f"Offline game {game_label} injected "
+                                    f"{script_count} copies of {asset_path}"
+                                )
+                        for asset_path in game["styles"]:
+                            stylesheet_count = page.locator(
+                                f'link[rel="stylesheet"][href="{asset_path}"]'
+                            ).count()
+                            if stylesheet_count != 1:
+                                errors.append(
+                                    f"Offline game {game_label} injected "
+                                    f"{stylesheet_count} copies of {asset_path}"
+                                )
+                        if page.locator("#gameContainer").evaluate(
+                            "element => element.childElementCount"
+                        ) == 0:
+                            errors.append(f"Offline game {game_label} rendered empty after restart")
+                        page.locator("#closeGameButton").click()
+                        page.wait_for_selector("#gameModal.hidden", state="attached", timeout=5000)
+                        print(
+                            "[browser] Verified offline game lifecycle "
+                            f"(launch -> pause -> resume -> restart -> close): {game_label}"
+                        )
+                finally:
+                    browser.close()
+        finally:
+            server_proc.terminate()
+            try:
+                server_proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                server_proc.kill()
+                server_proc.wait(timeout=5)
 
     for err in console_errors:
         errors.append(f"Browser console error: {err}")

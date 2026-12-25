@@ -9,7 +9,7 @@
  */
 
 const CACHE_PREFIX = "mini-arcade-";
-const CACHE_NAME = `${CACHE_PREFIX}v29`;
+const CACHE_NAME = `${CACHE_PREFIX}v30`;
 const NETWORK_TIMEOUT_MS = 4500;
 
 const PRECACHE_ASSETS = [
@@ -204,6 +204,17 @@ async function matchFromCache(cache, request) {
     const exact = await cache.match(request);
     if (exact) {
         return exact;
+    }
+
+    if (request.mode === "navigate") {
+        const requestUrl = new URL(request.url);
+        if (requestUrl.pathname.endsWith("/")) {
+            const directoryIndex = new URL("index.html", requestUrl);
+            const cachedIndex = await cache.match(directoryIndex.href);
+            if (cachedIndex) {
+                return cachedIndex;
+            }
+        }
     }
 
     return cache.match(request, { ignoreSearch: true });
