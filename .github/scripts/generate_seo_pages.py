@@ -4,16 +4,39 @@
 from __future__ import annotations
 
 import html
+import argparse
 import re
 from pathlib import Path
 
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 OFFICIAL_BASE = "https://nekoshiba-trio.github.io/honeycat-arcade"
+STAGING = False
 
 
 def js_string(value: str) -> str:
-    return value.replace("\\\"", "\"").replace("\\\\", "\\")
+    def replace_escape(match: re.Match[str]) -> str:
+        escape = match.group(1)
+        replacements = {
+            "\"": "\"",
+            "\\": "\\",
+            "/": "/",
+            "b": "\b",
+            "f": "\f",
+            "n": "\n",
+            "r": "\r",
+            "t": "\t",
+        }
+        if escape in replacements:
+            return replacements[escape]
+        if len(escape) == 4 and escape[0] == "u":
+            try:
+                return chr(int(escape[1:], 16))
+            except ValueError:
+                return match.group(0)
+        return match.group(0)
+
+    return re.sub(r"\\(u[0-9A-Fa-f]{4}|.)", replace_escape, value)
 
 
 def parse_manifest() -> list[dict[str, object]]:
@@ -32,7 +55,7 @@ def parse_manifest() -> list[dict[str, object]]:
         ids.add(game_id)
 
         def field(name: str) -> str:
-            match = re.search(rf"\b{name}:\s*\"([^\"]+)\"", body)
+            match = re.search(rf'\b{name}:\s*"((?:\\.|[^"\\])*)"', body)
             if not match:
                 raise RuntimeError(f"Missing {name} for {game_id}")
             return js_string(match.group(1))
@@ -47,7 +70,7 @@ def parse_manifest() -> list[dict[str, object]]:
         seo_body = seo_match.group(1)
 
         def seo_field(name: str) -> str:
-            match = re.search(rf"\b{name}:\s*\"([^\"]+)\"", seo_body)
+            match = re.search(rf'\b{name}:\s*"((?:\\.|[^"\\])*)"', seo_body)
             if not match:
                 raise RuntimeError(f"Missing SEO {name} for {game_id}")
             return js_string(match.group(1))
@@ -58,7 +81,7 @@ def parse_manifest() -> list[dict[str, object]]:
         faq = [
             (js_string(question), js_string(answer))
             for question, answer in re.findall(
-                r"\[\s*\"([^\"]*)\",\s*\"([^\"]*)\"\s*\]",
+                r'\[\s*"((?:\\.|[^"\\])*)",\s*"((?:\\.|[^"\\])*)"\s*\]',
                 faq_match.group(1),
             )
         ]
@@ -151,6 +174,14 @@ def page_template(game: dict[str, object]) -> str:
     ]
     import json
 
+    json_ld_json = (
+        json.dumps(json_ld, ensure_ascii=False)
+        .replace("&", "\\u0026")
+        .replace("<", "\\u003c")
+        .replace(">", "\\u003e")
+    )
+    robots = "noindex, nofollow" if STAGING else "index, follow"
+
     return f"""<!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
@@ -158,7 +189,7 @@ def page_template(game: dict[str, object]) -> str:
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{html.escape(str(seo["title"]))}</title>
     <meta name="description" content="{html.escape(str(seo["description"]), quote=True)}">
-    <meta name="robots" content="index, follow">
+    <meta name="robots" content="{robots}">
     <link rel="canonical" href="{canonical}">
     <meta property="og:title" content="{html.escape(str(seo["title"]), quote=True)}">
     <meta property="og:description" content="{html.escape(str(seo["description"]), quote=True)}">
@@ -177,7 +208,7 @@ def page_template(game: dict[str, object]) -> str:
     <link rel="icon" type="image/svg+xml" href="../../assets/icons/favicon.svg">
     <link rel="stylesheet" href="../../css/main.css">
     <link rel="stylesheet" href="../../css/games/seo.css">
-    <script type="application/ld+json">{json.dumps(json_ld, ensure_ascii=False)}</script>
+    <script type="application/ld+json">{json_ld_json}</script>
 </head>
 <body class="seo-game-page">
     <header class="seo-game-header">
@@ -222,7 +253,48 @@ def page_template(game: dict[str, object]) -> str:
 
 
 def main() -> None:
+    global OFFICIAL_BASE, STAGING
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--staging",
+        action="store_true",
+        help="Generate staging URLs and noindex metadata.",
+    )
+    args = parser.parse_args()
+    STAGING = args.staging
+    if STAGING:
+        OFFICIAL_BASE = "https://nekoshiba-trio.github.io/honeycat-arcade-staging"
+
     games = parse_manifest()
+    if STAGING:
+        index_path = REPO_ROOT / "index.html"
+        index = index_path.read_text(encoding="utf-8")
+        index = index.replace(
+            'name="robots" content="index, follow"',
+            'name="robots" content="noindex, nofollow"',
+        )
+        index = index.replace(
+            "https://nekoshiba-trio.github.io/honeycat-arcade/",
+            f"{OFFICIAL_BASE}/",
+        )
+        index = index.replace(
+            "https://nekoshiba-trio.github.io/honeycat-arcade/assets/",
+            f"{OFFICIAL_BASE}/assets/",
+        )
+        index_path.write_text(index, encoding="utf-8")
+    else:
+        index_path = REPO_ROOT / "index.html"
+        index = index_path.read_text(encoding="utf-8")
+        index = index.replace(
+            'name="robots" content="noindex, nofollow"',
+            'name="robots" content="index, follow"',
+        )
+        index = index.replace(
+            "https://nekoshiba-trio.github.io/honeycat-arcade-staging/",
+            "https://nekoshiba-trio.github.io/honeycat-arcade/",
+        )
+        index_path.write_text(index, encoding="utf-8")
+
     for game in games:
         game_id = str(game["id"])
         directory = REPO_ROOT / "games" / game_id
@@ -236,7 +308,11 @@ def main() -> None:
     urls.extend(f"{OFFICIAL_BASE}/games/{game['id']}/" for game in games)
     sitemap = '<?xml version="1.0" encoding="UTF-8"?>\n'
     sitemap += '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
-    sitemap += "".join(f"  <url>\n    <loc>{url}</loc>\n  </url>\n" for url in urls)
+    if not STAGING:
+        sitemap += "".join(
+            f"  <url>\n    <loc>{url}</loc>\n  </url>\n"
+            for url in urls
+        )
     sitemap += "</urlset>\n"
     (REPO_ROOT / "sitemap.xml").write_text(sitemap, encoding="utf-8")
     print(f"Generated {len(games)} SEO game pages and sitemap.xml")
