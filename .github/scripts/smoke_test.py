@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import re
+import struct
 import subprocess
 import sys
 import time
@@ -256,6 +257,23 @@ def check_home_seo() -> list[str]:
         errors.append("index.html JSON-LD name is not Honeycat Arcade")
     if "property=\"og:" not in index:
         errors.append("index.html is missing Open Graph metadata")
+    if "honeycat-arcade.png" not in index:
+        errors.append("index.html is missing the Open Graph image")
+    if "seo-answer" not in index or "離線條件" not in index:
+        errors.append("index.html is missing answer-first homepage content")
+
+    og_path = REPO_ROOT / "assets" / "og" / "honeycat-arcade.png"
+    if not og_path.is_file():
+        errors.append("Missing Open Graph image asset")
+    else:
+        with og_path.open("rb") as image:
+            header = image.read(24)
+        if len(header) >= 24:
+            width, height = struct.unpack(">II", header[16:24])
+            if (width, height) != (1200, 630):
+                errors.append(
+                    f"Open Graph image dimensions are {width}x{height}; expected 1200x630"
+                )
 
     sitemap_path = REPO_ROOT / "sitemap.xml"
     if not sitemap_path.is_file():
@@ -263,14 +281,55 @@ def check_home_seo() -> list[str]:
     else:
         sitemap = sitemap_path.read_text(encoding="utf-8")
         locs = re.findall(r"<loc>([^<]+)</loc>", sitemap)
-        if locs != [official_url]:
+        if official_url not in locs:
             errors.append(
-                "sitemap.xml must contain only the official homepage before game pages exist"
+                "sitemap.xml must contain the official homepage"
             )
         if "<lastmod>" in sitemap:
             errors.append("sitemap.xml must not add unverified lastmod values")
 
     print("[static] Homepage SEO and sitemap check")
+    return errors
+
+
+def check_game_seo_pages() -> list[str]:
+    """Verify static game pages and sitemap agree with the Manifest."""
+    errors: list[str] = []
+    manifest_path = REPO_ROOT / "js" / "games-manifest.js"
+    if not manifest_path.is_file():
+        return ["Missing games manifest for SEO page check"]
+
+    manifest = manifest_path.read_text(encoding="utf-8")
+    game_ids = re.findall(r'^\s*id:\s*"([^"]+)",', manifest, re.MULTILINE)
+    sitemap_path = REPO_ROOT / "sitemap.xml"
+    sitemap = sitemap_path.read_text(encoding="utf-8") if sitemap_path.is_file() else ""
+
+    for game_id in game_ids:
+        canonical = f"https://nekoshiba-trio.github.io/honeycat-arcade/games/{game_id}/"
+        page_path = REPO_ROOT / "games" / game_id / "index.html"
+        if not page_path.is_file():
+            errors.append(f"Missing static SEO page: games/{game_id}/index.html")
+            continue
+        page = page_path.read_text(encoding="utf-8")
+        if f'<link rel="canonical" href="{canonical}">' not in page:
+            errors.append(f"games/{game_id}/index.html has the wrong canonical")
+        if "<h1>" not in page:
+            errors.append(f"games/{game_id}/index.html is missing h1")
+        if "立即遊玩" not in page:
+            errors.append(f"games/{game_id}/index.html is missing play link")
+        if canonical not in sitemap:
+            errors.append(f"sitemap.xml is missing canonical for {game_id}")
+
+    if sitemap:
+        locs = re.findall(r"<loc>([^<]+)</loc>", sitemap)
+        if len(locs) != len(set(locs)):
+            errors.append("sitemap.xml contains duplicate URLs")
+        if len(locs) != len(game_ids) + 1:
+            errors.append(
+                f"sitemap.xml has {len(locs)} URLs; expected {len(game_ids) + 1}"
+            )
+
+    print("[static] Static game SEO page and sitemap check")
     return errors
 
 
@@ -602,6 +661,7 @@ def main() -> int:
     errors.extend(check_readme_links())
     errors.extend(check_official_urls_and_catalog())
     errors.extend(check_home_seo())
+    errors.extend(check_game_seo_pages())
 
     if args.browser:
         errors.extend(run_browser_smoke_test(args.port))
