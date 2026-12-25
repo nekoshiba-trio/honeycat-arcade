@@ -166,6 +166,71 @@ def check_readme_links() -> list[str]:
     return errors
 
 
+def check_official_urls_and_catalog() -> list[str]:
+    """Ensure public documentation uses the verified Pages and repository URLs."""
+    errors: list[str] = []
+    official_site = "https://nekoshiba-trio.github.io/honeycat-arcade/"
+    official_repo = "https://github.com/nekoshiba-trio/honeycat-arcade"
+
+    for relative_path in ("README.md", "CONTRIBUTING.md"):
+        path = REPO_ROOT / relative_path
+        if not path.is_file():
+            errors.append(f"Missing public documentation: {relative_path}")
+            continue
+        content = path.read_text(encoding="utf-8")
+        if "honeycatray.github.io/honeycat-arcade" in content:
+            errors.append(
+                f"{relative_path} contains a legacy Pages URL"
+            )
+        if "github.com/HoneycatRay/honeycat-arcade" in content:
+            errors.append(
+                f"{relative_path} contains a legacy repository URL"
+            )
+
+    readme = REPO_ROOT / "README.md"
+    if readme.is_file():
+        content = readme.read_text(encoding="utf-8")
+        if official_site not in content:
+            errors.append("README.md does not contain the verified official Pages URL")
+        if official_repo not in content:
+            errors.append("README.md does not contain the verified repository URL")
+
+    manifest_path = REPO_ROOT / "js" / "games-manifest.js"
+    if manifest_path.is_file():
+        manifest = manifest_path.read_text(encoding="utf-8")
+        manifest_ids = re.findall(r'^\s*id:\s*"([^"]+)",', manifest, re.MULTILINE)
+        if len(manifest_ids) != 7:
+            errors.append(
+                f"Expected 7 manifest games for P0 catalog, found {len(manifest_ids)}"
+            )
+        if readme.is_file():
+            readme_content = readme.read_text(encoding="utf-8")
+            missing_names = []
+            for game_id in manifest_ids:
+                if game_id == "snake" and "貪吃蛇" not in readme_content:
+                    missing_names.append("貪吃蛇")
+                elif game_id == "2048" and "2048" not in readme_content:
+                    missing_names.append("2048")
+                elif game_id == "breakout" and "打磚塊" not in readme_content:
+                    missing_names.append("打磚塊")
+                elif game_id == "minesweeper" and "踩地雷" not in readme_content:
+                    missing_names.append("踩地雷")
+                elif game_id == "tetris" and "俄羅斯方塊" not in readme_content:
+                    missing_names.append("俄羅斯方塊")
+                elif game_id == "flappy-sky" and "Flappy Sky" not in readme_content:
+                    missing_names.append("Flappy Sky")
+                elif game_id == "honeycat-volleyball" and "蜂蜜貓打排球" not in readme_content:
+                    missing_names.append("蜂蜜貓打排球")
+            if missing_names:
+                errors.append(
+                    "README.md public catalog misses manifest games: "
+                    + ", ".join(missing_names)
+                )
+
+    print("[static] Official URL and public game catalog check")
+    return errors
+
+
 def check_manifest_and_sw_assets() -> list[str]:
     """Verify game assets declared in js/games-manifest.js and sw.js PRECACHE_ASSETS exist."""
     errors: list[str] = []
@@ -492,6 +557,7 @@ def main() -> int:
     errors.extend(check_index_assets())
     errors.extend(check_manifest_and_sw_assets())
     errors.extend(check_readme_links())
+    errors.extend(check_official_urls_and_catalog())
 
     if args.browser:
         errors.extend(run_browser_smoke_test(args.port))

@@ -2,8 +2,8 @@
 
 感謝你想為 Honeycat Arcade 貢獻！修正錯誤、改善遊戲體驗、加入遊戲或更新文件都很受歡迎。提交變更前，請先閱讀本指南並盡量維持專案簡單、離線、容易理解的特性。
 
-- GitHub Repository：<https://github.com/HoneycatRay/honeycat-arcade>
-- 線上遊玩：<https://honeycatray.github.io/honeycat-arcade/>
+- GitHub Repository：<https://github.com/nekoshiba-trio/honeycat-arcade>
+- 線上遊玩：<https://nekoshiba-trio.github.io/honeycat-arcade/>
 - 作者個人網站：<https://sites.google.com/view/honeycatray>
 
 ## 開發環境
