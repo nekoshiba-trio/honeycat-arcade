@@ -4,7 +4,7 @@ Honeycat Arcade 是一個以網頁為主要入口的純前端小遊戲平台。�
 
 ## 相關連結
 
-- **線上遊玩**：[https://honeycatray.github.io/honeycat-arcade/](https://honeycatray.github.io/honeycat-arcade/)
+- **線上遊玩**：[https://nekoshiba-trio.github.io/honeycat-arcade/](https://nekoshiba-trio.github.io/honeycat-arcade/)
 - **下載 ZIP**：[下載最新 main 分支](https://github.com/nekoshiba-trio/honeycat-arcade/archive/refs/heads/main.zip)
 - **作者個人網站**：[https://sites.google.com/view/honeycatray](https://sites.google.com/view/honeycatray)
 - **GitHub Repository**：[https://github.com/nekoshiba-trio/honeycat-arcade](https://github.com/nekoshiba-trio/honeycat-arcade)
@@ -29,6 +29,7 @@ Honeycat Arcade 目前是一個以「遊戲平台 + 獨立遊戲模組」為核�
 
 - 貪吃蛇（Snake）
 - 2048
+- 打磚塊（Breakout）
 - 踩地雷（Minesweeper）
 - 俄羅斯方塊（Tetris）
 - Flappy Sky
@@ -276,7 +277,7 @@ const joystick = api.utils.createFloatingJoystick(touchArea, {
 
 ### 網頁遊玩與離線重開
 
-前往[線上遊玩頁面](https://honeycatray.github.io/honeycat-arcade/)，讓首頁載入完成並等待離線狀態顯示「已離線就緒」。平台會透過 Service Worker 將首頁與遊戲檔案儲存在此瀏覽器；完成後可中斷網路，並在關閉、重開瀏覽器後再次造訪原網址繼續遊玩。這份快取只存在於目前瀏覽器與裝置；清除網站資料或使用其他瀏覽器時，需要重新連線載入。
+前往[線上遊玩頁面](https://nekoshiba-trio.github.io/honeycat-arcade/)，讓首頁載入完成並等待離線狀態顯示「已離線就緒」。平台會透過 Service Worker 將首頁與遊戲檔案儲存在此瀏覽器；完成後可中斷網路，並在關閉、重開瀏覽器後再次造訪原網址繼續遊玩。這份快取只存在於目前瀏覽器與裝置；清除網站資料或使用其他瀏覽器時，需要重新連線載入。
 
 ### 下載檔案在本機遊玩
 
@@ -385,25 +386,31 @@ Honeycat Arcade 是純前端專案，幾乎不需要額外依賴：
 - 目標是合成 2048 或更大數字
 - 需要策略性地選擇移動方向
 
-### 3. 踩地雷
+### 3. 打磚塊（Breakout）
+
+- 移動底板反彈小球
+- 清除磚塊並接住掉落道具
+- 支援滑鼠、方向鍵及行動裝置觸控操作
+
+### 4. 踩地雷
 
 - 點擊格子翻開區域
 - 避開地雷，若踩到則遊戲結束
 - 透過數字提示周圍地雷數量
 
-### 4. 俄羅斯方塊
+### 5. 俄羅斯方塊
 
 - 方塊持續落下，玩家操作旋轉與移動
 - 清除一整排可得分
 - 需要規劃方塊堆疊避免上頂
 
-### 5. Flappy Sky
+### 6. Flappy Sky
 
 - 角色持續往下掉落
 - 透過點擊或按空白鍵控制上升
 - 以穿越障礙物為目標
 
-### 6. 蜂蜜貓打排球（Honeycat Volleyball）
+### 7. 蜂蜜貓打排球（Honeycat Volleyball）
 
 - 操控三花貓在沙灘球場上跳躍、撲球救球與空中殺球，讓蜂蜜排球落地於對手場地得分
 - 支援單人對戰電腦（超簡單 / 輕鬆 / 標準 / 挑戰 / 極限五種難度）與本機雙人同鍵盤對戰，並可選擇目標分數（5 / 10 / 15 分）

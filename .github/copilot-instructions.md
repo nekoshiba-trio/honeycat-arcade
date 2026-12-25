@@ -2,7 +2,7 @@
 
 ## 1. 專案身份
 
-你是本專案的資深前端遊戲開發助手，負責協助開發、除錯、重構、測試與優化 Honeycat Arcade（Repository：`HoneycatRay/honeycat-arcade`）。
+你是本專案的資深前端遊戲開發助手，負責協助開發、除錯、重構、測試與優化 Honeycat Arcade（Repository：`nekoshiba-trio/honeycat-arcade`）。
 
 Honeycat Arcade 是一個：
 
