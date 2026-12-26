@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import re
+import runpy
 import struct
 import subprocess
 import sys
@@ -296,12 +297,39 @@ def check_home_seo() -> list[str]:
 def check_game_seo_pages() -> list[str]:
     """Verify static game pages and sitemap agree with the Manifest."""
     errors: list[str] = []
+    index_path = REPO_ROOT / "index.html"
+    if not index_path.is_file():
+        return ["Missing index.html for game SEO breadcrumb check"]
+
+    homepage = index_path.read_text(encoding="utf-8")
+    game_grid_ids = re.findall(r'\bid=["\']gameGrid["\']', homepage)
+    if len(game_grid_ids) != 1:
+        errors.append(
+            f"index.html has {len(game_grid_ids)} gameGrid IDs; expected exactly 1"
+        )
+
     manifest_path = REPO_ROOT / "js" / "games-manifest.js"
     if not manifest_path.is_file():
         return ["Missing games manifest for SEO page check"]
 
     manifest = manifest_path.read_text(encoding="utf-8")
     game_ids = re.findall(r'^\s*id:\s*"([^"]+)",', manifest, re.MULTILINE)
+    generator_path = REPO_ROOT / ".github" / "scripts" / "generate_seo_pages.py"
+    generator = runpy.run_path(str(generator_path))
+    generated_pages = {
+        str(game["id"]): generator["page_template"](game)
+        for game in generator["parse_manifest"]()
+    }
+
+    def breadcrumb_targets(page: str) -> list[str]:
+        breadcrumb = re.search(
+            r'<ol class="seo-breadcrumb">([\s\S]*?)</ol>',
+            page,
+        )
+        if not breadcrumb:
+            return []
+        return re.findall(r'<a\b[^>]*href="([^"]+)"', breadcrumb.group(1))
+
     sitemap_path = REPO_ROOT / "sitemap.xml"
     sitemap = sitemap_path.read_text(encoding="utf-8") if sitemap_path.is_file() else ""
 
@@ -318,6 +346,30 @@ def check_game_seo_pages() -> list[str]:
             errors.append(f"games/{game_id}/index.html is missing h1")
         if "立即遊玩" not in page:
             errors.append(f"games/{game_id}/index.html is missing play link")
+        generated_page = generated_pages.get(game_id)
+        if generated_page is None:
+            errors.append(
+                f"SEO page generator did not produce a page for {game_id}"
+            )
+        elif generated_page != page:
+            errors.append(
+                f"games/{game_id}/index.html differs from generator output"
+            )
+        expected_breadcrumbs = ["../../", "../../#gameGrid"]
+        generated_breadcrumbs = (
+            breadcrumb_targets(generated_page) if generated_page is not None else []
+        )
+        if generated_breadcrumbs != expected_breadcrumbs:
+            errors.append(
+                f"SEO page generator has incorrect breadcrumb links for {game_id}: "
+                f"{generated_breadcrumbs!r}"
+            )
+        actual_breadcrumbs = breadcrumb_targets(page)
+        if actual_breadcrumbs != expected_breadcrumbs:
+            errors.append(
+                f"games/{game_id}/index.html has incorrect breadcrumb links: "
+                f"{actual_breadcrumbs!r}"
+            )
         if canonical not in sitemap:
             errors.append(f"sitemap.xml is missing canonical for {game_id}")
 
@@ -838,6 +890,42 @@ def run_browser_smoke_test(port: int) -> list[str]:
                                 f"[browser] Verified direct offline SEO page "
                                 f"({route_label}): {game_id}"
                             )
+
+                            breadcrumb_links = page.locator(".seo-breadcrumb a")
+                            if breadcrumb_links.count() != 2:
+                                errors.append(
+                                    f"Offline SEO route {route_label} for {game_id} "
+                                    f"has {breadcrumb_links.count()} breadcrumb links; expected 2"
+                                )
+                                continue
+                            breadcrumb_target = page.evaluate(
+                                """href => {
+                                    const target = new URL(href, document.baseURI);
+                                    return { pathname: target.pathname, hash: target.hash };
+                                }""",
+                                breadcrumb_links.nth(1).get_attribute("href"),
+                            )
+                            if (
+                                breadcrumb_target["pathname"] != f"{base_path}/"
+                                or breadcrumb_target["hash"] != "#gameGrid"
+                            ):
+                                errors.append(
+                                    f"Offline breadcrumb from {route_label} for {game_id} "
+                                    f"resolves outside the homepage game grid: "
+                                    f"{breadcrumb_target!r}"
+                                )
+                                continue
+                            breadcrumb_links.nth(1).click()
+                            page.wait_for_url(
+                                f"{base_url}/#gameGrid",
+                                timeout=5000
+                            )
+                            if page.locator("#gameGrid").count() != 1:
+                                errors.append(
+                                    f"Offline breadcrumb from {game_id} did not reach "
+                                    "the homepage game grid"
+                                )
+                            page.goto(route, wait_until="load", timeout=15000)
 
                             footer_link = page.locator(".seo-game-footer a")
                             if footer_link.count() != 1:

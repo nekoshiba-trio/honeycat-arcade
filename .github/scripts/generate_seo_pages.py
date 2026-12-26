@@ -216,7 +216,7 @@ def page_template(game: dict[str, object]) -> str:
         <nav aria-label="麵包屑導覽">
             <ol class="seo-breadcrumb">
                 <li><a href="../../">首頁</a></li>
-                <li><a href="../../#game-library">{html.escape(name)}</a></li>
+                <li><a href="../../#gameGrid">{html.escape(name)}</a></li>
             </ol>
         </nav>
     </header>
