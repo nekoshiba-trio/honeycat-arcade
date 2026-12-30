@@ -74,7 +74,7 @@ docs: clarify local development steps
 
 ### Staging 預覽
 
-同 Repository 的 Pull Request 會由 Source 預設分支上的可信 Smoke Test workflow 驗證 PR head；全部通過後，才會封裝該 PR 的實際 head commit 並同步到 Staging。PR 內容只會在沒有 Staging Secret 的測試／封裝工作中執行。Staging 使用獨立的 Pages 部署流程，頁面設為 `noindex, nofollow`，canonical 仍指向正式網站；不會修改 Source Repository 或觸發 Production 部署。跨 PR 的 Staging 同步會序列化執行，關閉的 PR 或已更新 head 的舊測試結果不會發布。
+同 Repository 的 Pull Request 會在一般 `pull_request` workflow 中測試 GitHub 合併參照；測試與 Staging 封裝使用同一個 commit tree，PR 內容不會在 `pull_request_target` 工作流程或持有 Staging Secret 的工作中執行。測試通過後才會上傳 Staging artifact，再由獨立的 `workflow_run` 發布流程確認 PR head、base 與合併參照仍相符後同步到 Staging。Staging 使用獨立的 Pages 部署流程，頁面設為 `noindex, nofollow`，canonical 仍指向正式網站；不會修改 Source Repository 或觸發 Production 部署。跨 PR 的 Staging 同步會序列化執行，關閉的 PR 或已更新 head/base 的舊測試結果不會發布。
 
 若尚未設定自動預覽，請在 Source Repository 的 Actions secrets 新增 `STAGING_REPO_TOKEN`。使用 Fine-grained PAT，只選取 `nekoshiba-trio/honeycat-arcade-staging`，並授予必要的 Contents read/write 權限。未設定 Secret 時，測試仍可完成，但 Staging 發布會略過；Fork 的 PR 不會使用此 Secret 或自動發布。
 
