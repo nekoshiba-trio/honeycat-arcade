@@ -4,6 +4,8 @@ on:
   push:
     branches: ["main"]
   pull_request:
+    branches: ["main"]
+    types: [opened, reopened, synchronize, ready_for_review]
 
 permissions:
   contents: read
@@ -12,8 +14,11 @@ jobs:
   smoke-test:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
+      - name: Checkout the exact tree under test
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -33,3 +38,68 @@ jobs:
 
       - name: Run smoke test
         run: python3 .github/scripts/smoke_test.py --browser
+
+  prepare-staging:
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    needs: smoke-test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout the exact tree tested by Smoke Test
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Generate noindex Staging pages
+        run: python3 .github/scripts/generate_seo_pages.py --staging
+
+      - name: Package Staging site and source metadata
+        env:
+          PULL_REQUEST_NUMBER: ${{ github.event.pull_request.number }}
+          SOURCE_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          SOURCE_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          TESTED_TREE_SHA: ${{ github.sha }}
+          SOURCE_REPOSITORY: ${{ github.repository }}
+          SOURCE_PULL_REQUEST_URL: ${{ github.event.pull_request.html_url }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$TESTED_TREE_SHA"
+          mkdir -p "$RUNNER_TEMP/staging-site"
+          rsync -a --exclude='.git' --exclude='.github' \
+            --exclude='googlec984ac85ad85e73f.html' \
+            ./ "$RUNNER_TEMP/staging-site/"
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          metadata = {
+              "source_repository": os.environ["SOURCE_REPOSITORY"],
+              "pull_request_number": int(os.environ["PULL_REQUEST_NUMBER"]),
+              "source_head_sha": os.environ["SOURCE_HEAD_SHA"],
+              "source_base_sha": os.environ["SOURCE_BASE_SHA"],
+              "tested_tree_sha": os.environ["TESTED_TREE_SHA"],
+              "pull_request_url": os.environ["SOURCE_PULL_REQUEST_URL"],
+          }
+          target = Path(os.environ["RUNNER_TEMP"]) / "staging-site" / "staging-deployment.json"
+          target.write_text(
+              json.dumps(metadata, ensure_ascii=False, indent=2) + "\n",
+              encoding="utf-8",
+          )
+          PY
+
+      - name: Upload Staging site artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: staging-site
+          path: ${{ runner.temp }}/staging-site/
+          if-no-files-found: error
+          retention-days: 7

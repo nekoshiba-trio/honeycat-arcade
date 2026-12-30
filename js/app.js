@@ -1584,7 +1584,12 @@
             </div>
 
             <div class="game-card-content">
-                <h3>${escapeHtml(displayName)}</h3>
+                <h3>
+                    <a
+                        class="game-info-link"
+                        href="games/${encodeURIComponent(game.id)}/"
+                    >${escapeHtml(displayName)}</a>
+                </h3>
 
                 <p>
                     ${escapeHtml(displayDescription)}
@@ -1650,7 +1655,15 @@
 
         card.addEventListener(
             "click",
-            () => openGame(game, { triggerElement: playButton })
+            event => {
+                if (
+                    event.target instanceof Element &&
+                    event.target.closest(".game-info-link")
+                ) {
+                    return;
+                }
+                openGame(game, { triggerElement: playButton });
+            }
         );
 
         return card;

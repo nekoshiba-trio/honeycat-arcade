@@ -1661,6 +1661,21 @@ button {
     letter-spacing: -0.03em;
 }
 
+.game-info-link {
+
+    color: inherit;
+
+    text-decoration: none;
+}
+
+.game-info-link:hover,
+.game-info-link:focus-visible {
+
+    text-decoration: underline;
+
+    text-underline-offset: 0.15em;
+}
+
 
 .game-card-content p {
 

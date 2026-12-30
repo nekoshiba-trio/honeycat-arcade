@@ -10,6 +10,8 @@ server.
 from __future__ import annotations
 
 import argparse
+import json
+import os
 import re
 import runpy
 import struct
@@ -20,10 +22,16 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import xml.etree.ElementTree as ET
 from html.parser import HTMLParser
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+REPO_ROOT = Path(
+    os.environ.get(
+        "HONEYCAT_REPO_ROOT",
+        str(Path(__file__).resolve().parents[2]),
+    )
+).resolve()
 
 EXTERNAL_SCHEMES = (
     "http://",
@@ -253,10 +261,21 @@ def check_home_seo() -> list[str]:
         errors.append("index.html canonical does not point to the official homepage")
     if "application/ld+json" not in index:
         errors.append("index.html is missing JSON-LD")
-    if '"@type": "WebSite"' not in index:
-        errors.append("index.html WebSite JSON-LD is missing")
     if '"name": "Honeycat Arcade"' not in index:
         errors.append("index.html JSON-LD name is not Honeycat Arcade")
+    json_ld_match = re.search(
+        r'<script type="application/ld\+json">\s*([\s\S]*?)\s*</script>',
+        index,
+    )
+    if not json_ld_match:
+        errors.append("index.html WebSite JSON-LD is missing")
+    else:
+        try:
+            website_data = json.loads(json_ld_match.group(1))
+            if website_data.get("@type") != "WebSite":
+                errors.append("index.html JSON-LD is not a WebSite")
+        except json.JSONDecodeError as error:
+            errors.append(f"index.html JSON-LD is invalid: {error}")
     if "property=\"og:" not in index:
         errors.append("index.html is missing Open Graph metadata")
     if "honeycat-arcade.png" not in index:
@@ -283,6 +302,10 @@ def check_home_seo() -> list[str]:
     else:
         sitemap = sitemap_path.read_text(encoding="utf-8")
         locs = re.findall(r"<loc>([^<]+)</loc>", sitemap)
+        try:
+            ET.fromstring(sitemap)
+        except ET.ParseError as error:
+            errors.append(f"sitemap.xml is not valid XML: {error}")
         if official_url not in locs:
             errors.append(
                 "sitemap.xml must contain the official homepage"
@@ -346,6 +369,28 @@ def check_game_seo_pages() -> list[str]:
             errors.append(f"games/{game_id}/index.html is missing h1")
         if "立即遊玩" not in page:
             errors.append(f"games/{game_id}/index.html is missing play link")
+        json_ld_match = re.search(
+            r'<script type="application/ld\+json">([\s\S]*?)</script>',
+            page,
+        )
+        if not json_ld_match:
+            errors.append(f"games/{game_id}/index.html is missing JSON-LD")
+        else:
+            try:
+                json_ld = json.loads(json_ld_match.group(1))
+                types = {
+                    item.get("@type")
+                    for item in json_ld
+                    if isinstance(item, dict)
+                }
+                if not {"VideoGame", "BreadcrumbList", "FAQPage"}.issubset(types):
+                    errors.append(
+                        f"games/{game_id}/index.html has incomplete JSON-LD types"
+                    )
+            except json.JSONDecodeError as error:
+                errors.append(
+                    f"games/{game_id}/index.html JSON-LD is invalid: {error}"
+                )
         generated_page = generated_pages.get(game_id)
         if generated_page is None:
             errors.append(
@@ -383,6 +428,71 @@ def check_game_seo_pages() -> list[str]:
             )
 
     print("[static] Static game SEO page and sitemap check")
+    return errors
+
+
+def check_staging_metadata() -> list[str]:
+    """Ensure Staging is noindex while all canonical URLs remain in Production."""
+    errors: list[str] = []
+    index_path = REPO_ROOT / "index.html"
+    generator_path = REPO_ROOT / ".github" / "scripts" / "generate_seo_pages.py"
+    if not index_path.is_file() or not generator_path.is_file():
+        return ["Missing homepage or SEO generator for Staging metadata check"]
+
+    generator = runpy.run_path(str(generator_path))
+    official_base = "https://nekoshiba-trio.github.io/honeycat-arcade"
+    staging_base = "https://nekoshiba-trio.github.io/honeycat-arcade-staging"
+    staged_home = generator["staging_homepage"](
+        index_path.read_text(encoding="utf-8")
+    )
+    if '<meta name="robots" content="noindex, nofollow">' not in staged_home:
+        errors.append("Staging homepage is missing noindex, nofollow")
+    if f'<link rel="canonical" href="{official_base}/">' not in staged_home:
+        errors.append("Staging homepage canonical does not point to Production")
+    if staging_base in staged_home:
+        errors.append("Staging homepage metadata contains a Staging URL")
+
+    suggestion_path = REPO_ROOT / "suggestion.html"
+    if suggestion_path.is_file():
+        staged_suggestion = generator["staging_html_document"](
+            suggestion_path.read_text(encoding="utf-8")
+        )
+        if '<meta name="robots" content="noindex, nofollow">' not in staged_suggestion:
+            errors.append("Staging suggestion page is missing noindex, nofollow")
+
+    ld_match = re.search(
+        r'<script type="application/ld\+json">\s*([\s\S]*?)\s*</script>',
+        staged_home,
+    )
+    if not ld_match:
+        errors.append("Staging homepage is missing JSON-LD")
+    else:
+        try:
+            website_data = json.loads(ld_match.group(1))
+            if website_data.get("url") != f"{official_base}/":
+                errors.append("Staging WebSite JSON-LD URL does not point to Production")
+        except json.JSONDecodeError as error:
+            errors.append(f"Staging homepage JSON-LD is invalid: {error}")
+
+    generator["page_template"].__globals__["STAGING"] = True
+    games = generator["parse_manifest"]()
+    for game in games:
+        game_id = str(game["id"])
+        canonical = f"{official_base}/games/{game_id}/"
+        page = generator["page_template"](game)
+        if '<meta name="robots" content="noindex, nofollow">' not in page:
+            errors.append(f"Staging page for {game_id} is missing noindex, nofollow")
+        if f'<link rel="canonical" href="{canonical}">' not in page:
+            errors.append(f"Staging page canonical for {game_id} does not point to Production")
+        if f'<meta property="og:url" content="{canonical}">' not in page:
+            errors.append(f"Staging page og:url for {game_id} does not point to Production")
+        if staging_base in page:
+            errors.append(f"Staging page metadata for {game_id} contains a Staging URL")
+
+    if "<loc>" in generator["sitemap_template"](games, True):
+        errors.append("Staging sitemap must not advertise Staging URLs")
+
+    print("[static] Staging noindex and Production canonical check")
     return errors
 
 
@@ -614,6 +724,28 @@ def run_browser_smoke_test(port: int) -> list[str]:
                             f"Rendered game card count ({card_count}) does not match "
                             f"catalog games ({len(registered_games)})"
                         )
+                    for game in registered_games:
+                        card = page.locator("#gameGrid .game-card").filter(
+                            has=page.locator(
+                                "h3",
+                                has_text=re.compile(
+                                    rf"^\s*{re.escape(game['name'])}\s*$"
+                                ),
+                            )
+                        )
+                        info_link = card.locator(".game-info-link")
+                        expected_url = urllib.parse.urljoin(
+                            f"{base_url}/",
+                            f"games/{game['id']}/",
+                        )
+                        if card.count() != 1 or info_link.count() != 1:
+                            errors.append(
+                                f"Game card for {game['id']} is missing its static info link"
+                            )
+                        elif info_link.evaluate("(link) => link.href") != expected_url:
+                            errors.append(
+                                f"Game card for {game['id']} links to the wrong SEO page"
+                            )
 
                     page.wait_for_function(
                         """async () => {
@@ -695,6 +827,8 @@ def run_browser_smoke_test(port: int) -> list[str]:
                         errors.append("Representative player data was not written before SW update")
 
                     (site_root / "sw.js").write_text(current_sw, encoding="utf-8")
+                    update_time = time.time() + 2
+                    os.utime(site_root / "sw.js", (update_time, update_time))
                     update_status = page.evaluate(
                         """async () => {
                             const registration = await navigator.serviceWorker.getRegistration();
@@ -999,6 +1133,98 @@ def run_browser_smoke_test(port: int) -> list[str]:
                             "[browser] Verified offline game lifecycle "
                             f"(launch -> pause -> resume -> restart -> close): {game_label}"
                         )
+
+                    page.goto(f"{base_url}/", wait_until="load", timeout=15000)
+                    first_game = registered_games[0]
+                    page.locator("#gameGrid .game-info-link").first.click()
+                    page.wait_for_url(
+                        f"{base_url}/games/{first_game['id']}/",
+                        timeout=5000,
+                    )
+                    if page.locator("#gameModal.is-open").count():
+                        errors.append(
+                            "Opening a game info link unexpectedly launched the game modal"
+                        )
+                    print("[browser] Verified game-card info link opens the static SEO page")
+
+                    mobile_context = browser.new_context(
+                        viewport={"width": 390, "height": 844},
+                        is_mobile=True,
+                        has_touch=True,
+                    )
+                    mobile_page = mobile_context.new_page()
+
+                    def handle_mobile_route(route) -> None:
+                        hostname = urllib.parse.urlsplit(route.request.url).hostname
+                        if hostname in {"127.0.0.1", "localhost"}:
+                            route.continue_()
+                        else:
+                            route.fulfill(
+                                status=200,
+                                content_type="application/javascript",
+                                body="",
+                            )
+
+                    mobile_page.route("**/*", handle_mobile_route)
+                    mobile_page.goto(
+                        f"{base_url}/",
+                        wait_until="domcontentloaded",
+                        timeout=15000,
+                    )
+                    mobile_page.wait_for_selector(
+                        "#gameGrid .game-card",
+                        timeout=10000,
+                    )
+                    mobile_layout = mobile_page.evaluate(
+                        """() => ({
+                            viewport: window.innerWidth,
+                            documentWidth: document.documentElement.scrollWidth,
+                            cardCount: document.querySelectorAll(
+                                "#gameGrid .game-card"
+                            ).length,
+                            infoLinkCount: document.querySelectorAll(
+                                "#gameGrid .game-info-link"
+                            ).length
+                        })"""
+                    )
+                    if (
+                        mobile_layout["documentWidth"] > mobile_layout["viewport"]
+                        or mobile_layout["cardCount"] != len(registered_games)
+                        or mobile_layout["infoLinkCount"] != len(registered_games)
+                    ):
+                        errors.append(
+                            f"Mobile layout or game info links failed: {mobile_layout!r}"
+                        )
+                    mobile_context.close()
+                    print(
+                        "[browser] Verified 390px mobile layout and static game links "
+                        "without horizontal overflow"
+                    )
+
+                    static_context = browser.new_context(
+                        viewport={"width": 390, "height": 844},
+                        java_script_enabled=False,
+                    )
+                    static_page = static_context.new_page()
+                    for game in registered_games:
+                        route = f"{base_url}/games/{game['id']}/"
+                        static_page.goto(route, wait_until="load", timeout=15000)
+                        if (
+                            static_page.locator("h1").count() != 1
+                            or not static_page.locator("main").inner_text().strip()
+                            or static_page.locator(".seo-play-button").count() != 1
+                            or static_page.locator(
+                                'script:not([type="application/ld+json"])'
+                            ).count()
+                        ):
+                            errors.append(
+                                f"SEO page for {game['id']} is not fully readable without JavaScript"
+                            )
+                    static_context.close()
+                    print(
+                        "[browser] Verified all static game pages and play links "
+                        "with JavaScript disabled"
+                    )
                 finally:
                     browser.close()
         finally:
@@ -1049,6 +1275,7 @@ def main() -> int:
     errors.extend(check_official_urls_and_catalog())
     errors.extend(check_home_seo())
     errors.extend(check_game_seo_pages())
+    errors.extend(check_staging_metadata())
 
     if args.browser:
         errors.extend(run_browser_smoke_test(args.port))

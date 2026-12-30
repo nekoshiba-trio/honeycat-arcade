@@ -12,6 +12,57 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[2]
 OFFICIAL_BASE = "https://nekoshiba-trio.github.io/honeycat-arcade"
 STAGING = False
+ROBOTS_META_PATTERN = re.compile(
+    r'<meta name="robots" content="[^"]*">'
+)
+
+
+def replace_robots_meta(index: str, content: str) -> str:
+    updated, count = ROBOTS_META_PATTERN.subn(
+        f'<meta name="robots" content="{content}">',
+        index,
+    )
+    if count != 1:
+        raise RuntimeError(
+            f"Expected exactly one robots meta tag, found {count}"
+        )
+    return updated
+
+
+def staging_homepage(index: str) -> str:
+    return staging_html_document(index)
+
+
+def staging_html_document(document: str) -> str:
+    if ROBOTS_META_PATTERN.search(document):
+        return replace_robots_meta(document, "noindex, nofollow")
+
+    head_close_pattern = re.compile(r"</head\s*>", re.IGNORECASE)
+    updated, count = head_close_pattern.subn(
+        '    <meta name="robots" content="noindex, nofollow">\n</head>',
+        document,
+        count=1,
+    )
+    if count != 1:
+        raise RuntimeError("Cannot add noindex metadata: missing HTML head")
+    return updated
+
+
+def sitemap_template(games: list[dict[str, object]], staging: bool) -> str:
+    sitemap = '<?xml version="1.0" encoding="UTF-8"?>\n'
+    sitemap += '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+    if not staging:
+        urls = [f"{OFFICIAL_BASE}/"]
+        urls.extend(
+            f"{OFFICIAL_BASE}/games/{game['id']}/"
+            for game in games
+        )
+        sitemap += "".join(
+            f"  <url>\n    <loc>{url}</loc>\n  </url>\n"
+            for url in urls
+        )
+    sitemap += "</urlset>\n"
+    return sitemap
 
 
 def js_string(value: str) -> str:
@@ -253,42 +304,26 @@ def page_template(game: dict[str, object]) -> str:
 
 
 def main() -> None:
-    global OFFICIAL_BASE, STAGING
+    global STAGING
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "--staging",
         action="store_true",
-        help="Generate staging URLs and noindex metadata.",
+        help="Generate noindex metadata while retaining production canonical URLs.",
     )
     args = parser.parse_args()
     STAGING = args.staging
-    if STAGING:
-        OFFICIAL_BASE = "https://nekoshiba-trio.github.io/honeycat-arcade-staging"
 
     games = parse_manifest()
     if STAGING:
         index_path = REPO_ROOT / "index.html"
         index = index_path.read_text(encoding="utf-8")
-        index = index.replace(
-            'name="robots" content="index, follow"',
-            'name="robots" content="noindex, nofollow"',
-        )
-        index = index.replace(
-            "https://nekoshiba-trio.github.io/honeycat-arcade/",
-            f"{OFFICIAL_BASE}/",
-        )
-        index = index.replace(
-            "https://nekoshiba-trio.github.io/honeycat-arcade/assets/",
-            f"{OFFICIAL_BASE}/assets/",
-        )
+        index = staging_homepage(index)
         index_path.write_text(index, encoding="utf-8")
     else:
         index_path = REPO_ROOT / "index.html"
         index = index_path.read_text(encoding="utf-8")
-        index = index.replace(
-            'name="robots" content="noindex, nofollow"',
-            'name="robots" content="index, follow"',
-        )
+        index = replace_robots_meta(index, "index, follow")
         index = index.replace(
             "https://nekoshiba-trio.github.io/honeycat-arcade-staging/",
             "https://nekoshiba-trio.github.io/honeycat-arcade/",
@@ -304,16 +339,16 @@ def main() -> None:
             encoding="utf-8",
         )
 
-    urls = [f"{OFFICIAL_BASE}/"]
-    urls.extend(f"{OFFICIAL_BASE}/games/{game['id']}/" for game in games)
-    sitemap = '<?xml version="1.0" encoding="UTF-8"?>\n'
-    sitemap += '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
-    if not STAGING:
-        sitemap += "".join(
-            f"  <url>\n    <loc>{url}</loc>\n  </url>\n"
-            for url in urls
-        )
-    sitemap += "</urlset>\n"
+    if STAGING:
+        suggestion_path = REPO_ROOT / "suggestion.html"
+        if suggestion_path.is_file():
+            suggestion = suggestion_path.read_text(encoding="utf-8")
+            suggestion_path.write_text(
+                staging_html_document(suggestion),
+                encoding="utf-8",
+            )
+
+    sitemap = sitemap_template(games, STAGING)
     (REPO_ROOT / "sitemap.xml").write_text(sitemap, encoding="utf-8")
     print(f"Generated {len(games)} SEO game pages and sitemap.xml")
 
