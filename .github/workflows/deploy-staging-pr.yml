@@ -19,7 +19,7 @@ jobs:
     if: >-
       github.repository == 'nekoshiba-trio/honeycat-arcade' &&
       github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'pull_request_target' &&
+      github.event.workflow_run.event == 'pull_request' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
       github.event.workflow_run.pull_requests[0] != null
     runs-on: ubuntu-latest
@@ -36,7 +36,7 @@ jobs:
             echo "::notice title=Staging preview skipped::Configure the STAGING_REPO_TOKEN Actions secret to publish tested pull requests."
             {
               echo "## Staging preview skipped"
-              echo "Set the source repository Actions secret \`STAGING_REPO_TOKEN\` with access limited to the Staging repository and Contents read/write permission."
+              echo "Set the source repository Actions secret STAGING_REPO_TOKEN with access limited to the Staging repository and Contents read/write permission."
             } >> "$GITHUB_STEP_SUMMARY"
           fi
 
@@ -45,17 +45,21 @@ jobs:
         id: source
         env:
           PULL_REQUEST_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
-          SOURCE_COMMIT_SHA: ${{ github.event.workflow_run.pull_requests[0].head.sha }}
+          TESTED_TREE_SHA: ${{ github.event.workflow_run.head_sha }}
+          SOURCE_HEAD_SHA: ${{ github.event.workflow_run.pull_requests[0].head.sha }}
         run: |
           case "$PULL_REQUEST_NUMBER" in
             ''|*[!0-9]*) echo "Invalid pull request number." >&2; exit 1 ;;
           esac
-          if ! [[ "$SOURCE_COMMIT_SHA" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]]; then
-            echo "Invalid source commit SHA." >&2
-            exit 1
-          fi
+          for sha in "$TESTED_TREE_SHA" "$SOURCE_HEAD_SHA"; do
+            if ! [[ "$sha" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]]; then
+              echo "Invalid commit SHA." >&2
+              exit 1
+            fi
+          done
           echo "pull_request_number=$PULL_REQUEST_NUMBER" >> "$GITHUB_OUTPUT"
-          echo "source_commit_sha=$SOURCE_COMMIT_SHA" >> "$GITHUB_OUTPUT"
+          echo "tested_tree_sha=$TESTED_TREE_SHA" >> "$GITHUB_OUTPUT"
+          echo "source_head_sha=$SOURCE_HEAD_SHA" >> "$GITHUB_OUTPUT"
 
       - name: Download the artifact produced after smoke tests passed
         if: steps.credential.outputs.configured == 'true'
@@ -74,7 +78,8 @@ jobs:
         env:
           ARTIFACT_PATH: ${{ runner.temp }}/staging-artifact/staging-deployment.json
           EXPECTED_PR_NUMBER: ${{ steps.source.outputs.pull_request_number }}
-          EXPECTED_COMMIT_SHA: ${{ steps.source.outputs.source_commit_sha }}
+          EXPECTED_TESTED_TREE_SHA: ${{ steps.source.outputs.tested_tree_sha }}
+          EXPECTED_SOURCE_HEAD_SHA: ${{ steps.source.outputs.source_head_sha }}
         with:
           script: |
             const fs = require("fs");
@@ -82,18 +87,21 @@ jobs:
               fs.readFileSync(process.env.ARTIFACT_PATH, "utf8")
             );
             const prNumber = Number(process.env.EXPECTED_PR_NUMBER);
-            const commitSha = process.env.EXPECTED_COMMIT_SHA;
+            const testedTreeSha = process.env.EXPECTED_TESTED_TREE_SHA;
+            const sourceHeadSha = process.env.EXPECTED_SOURCE_HEAD_SHA;
             const runPr = context.payload.workflow_run.pull_requests
               .find(item => item.number === prNumber);
 
             if (
               metadata.source_repository !== context.repo.owner + "/" + context.repo.repo ||
               metadata.pull_request_number !== prNumber ||
-              metadata.source_commit_sha !== commitSha ||
+              metadata.source_head_sha !== sourceHeadSha ||
+              metadata.tested_tree_sha !== testedTreeSha ||
               !runPr ||
-              runPr.head.sha !== commitSha
+              runPr.head.sha !== sourceHeadSha ||
+              context.payload.workflow_run.head_sha !== testedTreeSha
             ) {
-              throw new Error("Staging artifact does not match the tested PR head.");
+              throw new Error("Staging artifact does not match the tested PR merge tree.");
             }
 
             const { data: pr } = await github.rest.pulls.get({
@@ -102,8 +110,13 @@ jobs:
               pull_number: prNumber
             });
 
-            if (pr.state !== "open" || pr.head.sha !== commitSha) {
-              core.notice("Skipping Staging: the PR is closed or its head has changed since the successful test run.");
+            if (
+              pr.state !== "open" ||
+              pr.head.sha !== sourceHeadSha ||
+              pr.base.sha !== metadata.source_base_sha ||
+              pr.merge_commit_sha !== testedTreeSha
+            ) {
+              core.notice("Skipping Staging: the PR is closed or its head/base/merge tree changed since the successful test run.");
               core.setOutput("deploy", "false");
               return;
             }
@@ -135,28 +148,31 @@ jobs:
           cp source-main/.github/workflows/staging-pages.yml \
             staging/.github/workflows/staging-pages.yml
 
-      - name: Commit and push the tested PR head to Staging
+      - name: Commit and push the tested PR merge tree to Staging
         if: steps.verify.outputs.deploy == 'true'
         env:
           PULL_REQUEST_NUMBER: ${{ steps.source.outputs.pull_request_number }}
-          SOURCE_COMMIT_SHA: ${{ steps.source.outputs.source_commit_sha }}
+          SOURCE_HEAD_SHA: ${{ steps.source.outputs.source_head_sha }}
+          TESTED_TREE_SHA: ${{ steps.source.outputs.tested_tree_sha }}
         run: |
           git -C staging config user.name "github-actions[bot]"
           git -C staging config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git -C staging add -A
           if git -C staging diff --cached --quiet; then
-            echo "Staging already contains this PR head."
+            echo "Staging already contains this tested PR tree."
           else
             git -C staging commit \
               -m "ci: stage PR #$PULL_REQUEST_NUMBER" \
               -m "Source-PR: #$PULL_REQUEST_NUMBER" \
-              -m "Source-Commit: $SOURCE_COMMIT_SHA"
+              -m "Source-Head: $SOURCE_HEAD_SHA" \
+              -m "Tested-Tree: $TESTED_TREE_SHA"
             git -C staging push origin honeycatray-github-pages-staging
           fi
           {
             echo "## Staging preview"
             echo "- URL: https://nekoshiba-trio.github.io/honeycat-arcade-staging/"
             echo "- Source PR: [#$PULL_REQUEST_NUMBER](https://github.com/nekoshiba-trio/honeycat-arcade/pull/$PULL_REQUEST_NUMBER)"
-            echo "- Source commit: \`$SOURCE_COMMIT_SHA\`"
+            echo "- Source head: $SOURCE_HEAD_SHA"
+            echo "- Tested merge tree: $TESTED_TREE_SHA"
             echo "- The Staging Pages workflow runs independently; Production is unchanged."
           } >> "$GITHUB_STEP_SUMMARY"
