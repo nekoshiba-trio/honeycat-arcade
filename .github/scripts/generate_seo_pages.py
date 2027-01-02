@@ -5,11 +5,17 @@ from __future__ import annotations
 
 import html
 import argparse
+import os
 import re
 from pathlib import Path
 
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+REPO_ROOT = Path(
+    os.environ.get(
+        "HONEYCAT_REPO_ROOT",
+        str(Path(__file__).resolve().parents[2]),
+    )
+).resolve()
 OFFICIAL_BASE = "https://nekoshiba-trio.github.io/honeycat-arcade"
 STAGING = False
 ROBOTS_META_PATTERN = re.compile(
@@ -30,21 +36,51 @@ def replace_robots_meta(index: str, content: str) -> str:
 
 
 def staging_homepage(index: str) -> str:
-    return staging_html_document(index)
+    return staging_html_document(index, f"{OFFICIAL_BASE}/")
 
 
-def staging_html_document(document: str) -> str:
+def staging_html_document(
+    document: str,
+    canonical_url: str | None = None,
+) -> str:
     if ROBOTS_META_PATTERN.search(document):
-        return replace_robots_meta(document, "noindex, nofollow")
+        updated = replace_robots_meta(document, "noindex, nofollow")
+    else:
+        head_close_pattern = re.compile(r"</head\s*>", re.IGNORECASE)
+        updated, count = head_close_pattern.subn(
+            '    <meta name="robots" content="noindex, nofollow">\n</head>',
+            document,
+            count=1,
+        )
+        if count != 1:
+            raise RuntimeError("Cannot add noindex metadata: missing HTML head")
 
-    head_close_pattern = re.compile(r"</head\s*>", re.IGNORECASE)
-    updated, count = head_close_pattern.subn(
-        '    <meta name="robots" content="noindex, nofollow">\n</head>',
-        document,
-        count=1,
-    )
-    if count != 1:
-        raise RuntimeError("Cannot add noindex metadata: missing HTML head")
+    if canonical_url is None:
+        return updated
+
+    escaped_url = html.escape(canonical_url, quote=True)
+    for pattern, replacement in (
+        (
+            re.compile(r'<link rel="canonical" href="[^"]*">', re.IGNORECASE),
+            f'<link rel="canonical" href="{escaped_url}">',
+        ),
+        (
+            re.compile(r'<meta property="og:url" content="[^"]*">', re.IGNORECASE),
+            f'<meta property="og:url" content="{escaped_url}">',
+        ),
+    ):
+        updated, count = pattern.subn(replacement, updated)
+        if count > 1:
+            raise RuntimeError("Expected at most one canonical URL metadata tag")
+        if count == 0:
+            head_close_pattern = re.compile(r"</head\s*>", re.IGNORECASE)
+            updated, head_count = head_close_pattern.subn(
+                f"    {replacement}\n</head>",
+                updated,
+                count=1,
+            )
+            if head_count != 1:
+                raise RuntimeError("Cannot add canonical metadata: missing HTML head")
     return updated
 
 
@@ -344,7 +380,10 @@ def main() -> None:
         if suggestion_path.is_file():
             suggestion = suggestion_path.read_text(encoding="utf-8")
             suggestion_path.write_text(
-                staging_html_document(suggestion),
+                staging_html_document(
+                    suggestion,
+                    f"{OFFICIAL_BASE}/suggestion.html",
+                ),
                 encoding="utf-8",
             )
 

@@ -14,6 +14,7 @@ import json
 import os
 import re
 import runpy
+import shutil
 import struct
 import subprocess
 import sys
@@ -32,6 +33,13 @@ REPO_ROOT = Path(
         str(Path(__file__).resolve().parents[2]),
     )
 ).resolve()
+TRUSTED_REPO_ROOT = Path(
+    os.environ.get(
+        "HONEYCAT_TRUSTED_REPO_ROOT",
+        str(Path(__file__).resolve().parents[2]),
+    )
+).resolve()
+STAGING_MODE = False
 
 EXTERNAL_SCHEMES = (
     "http://",
@@ -60,6 +68,30 @@ class _AssetReferenceParser(HTMLParser):
             self.references.append(("link[href]", attr_map["href"] or ""))
         elif tag_lower == "script" and attr_map.get("src"):
             self.references.append(("script[src]", attr_map["src"] or ""))
+
+
+class _SeoMetadataParser(HTMLParser):
+    """Collect robots, canonical, and Open Graph URLs from one HTML document."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.robots: list[str] = []
+        self.canonicals: list[str] = []
+        self.open_graph_urls: list[str] = []
+
+    def handle_starttag(
+        self, tag: str, attrs: list[tuple[str, str | None]]
+    ) -> None:
+        attributes = {name.lower(): value or "" for name, value in attrs}
+        if tag.lower() == "meta" and attributes.get("name", "").lower() == "robots":
+            self.robots.append(attributes.get("content", "").strip().lower())
+        if tag.lower() == "meta" and attributes.get("property", "").lower() == "og:url":
+            self.open_graph_urls.append(attributes.get("content", "").strip())
+        if (
+            tag.lower() == "link"
+            and "canonical" in attributes.get("rel", "").lower().split()
+        ):
+            self.canonicals.append(attributes.get("href", "").strip())
 
 
 def _is_external_or_anchor(target: str) -> bool:
@@ -136,6 +168,29 @@ def check_index_assets() -> list[str]:
         errors.append("No local <link href> or <script src> assets found in index.html")
 
     print(f"[static] index.html asset check: {checked} local reference(s) checked")
+    return errors
+
+
+def check_test_tree() -> list[str]:
+    """Reject symlinks and special files before reading untrusted site content."""
+    if not REPO_ROOT.is_dir():
+        return [f"Test site root is not a directory: {REPO_ROOT}"]
+
+    errors: list[str] = []
+    for current, directories, files in os.walk(REPO_ROOT, followlinks=False):
+        current_path = Path(current)
+        directories[:] = [
+            name for name in directories if name not in {".git", ".github"}
+        ]
+        for name in directories + files:
+            path = current_path / name
+            path.lstat()
+            if path.is_symlink():
+                errors.append(f"Test site contains a symbolic link: {path.relative_to(REPO_ROOT)}")
+            elif name in directories and not path.is_dir():
+                errors.append(f"Test site contains a non-directory: {path.relative_to(REPO_ROOT)}")
+            elif name in files and not path.is_file():
+                errors.append(f"Test site contains a non-regular file: {path.relative_to(REPO_ROOT)}")
     return errors
 
 
@@ -259,6 +314,13 @@ def check_home_seo() -> list[str]:
         errors.append("index.html is missing meta description")
     if f'href="{official_url}"' not in index:
         errors.append("index.html canonical does not point to the official homepage")
+    if f'property="og:url" content="{official_url}"' not in index:
+        errors.append("index.html Open Graph URL does not point to the official homepage")
+    expected_robots = "noindex, nofollow" if STAGING_MODE else "index, follow"
+    if f'<meta name="robots" content="{expected_robots}">' not in index:
+        errors.append(f"index.html robots metadata must be {expected_robots}")
+    if "https://nekoshiba-trio.github.io/honeycat-arcade-staging" in index:
+        errors.append("index.html contains a Staging URL in SEO metadata")
     if "application/ld+json" not in index:
         errors.append("index.html is missing JSON-LD")
     if '"name": "Honeycat Arcade"' not in index:
@@ -306,10 +368,10 @@ def check_home_seo() -> list[str]:
             ET.fromstring(sitemap)
         except ET.ParseError as error:
             errors.append(f"sitemap.xml is not valid XML: {error}")
-        if official_url not in locs:
-            errors.append(
-                "sitemap.xml must contain the official homepage"
-            )
+        if STAGING_MODE and locs:
+            errors.append("Staging sitemap must not contain URLs")
+        elif not STAGING_MODE and official_url not in locs:
+            errors.append("sitemap.xml must contain the official homepage")
         if "<lastmod>" in sitemap:
             errors.append("sitemap.xml must not add unverified lastmod values")
 
@@ -337,8 +399,9 @@ def check_game_seo_pages() -> list[str]:
 
     manifest = manifest_path.read_text(encoding="utf-8")
     game_ids = re.findall(r'^\s*id:\s*"([^"]+)",', manifest, re.MULTILINE)
-    generator_path = REPO_ROOT / ".github" / "scripts" / "generate_seo_pages.py"
+    generator_path = TRUSTED_REPO_ROOT / ".github" / "scripts" / "generate_seo_pages.py"
     generator = runpy.run_path(str(generator_path))
+    generator["page_template"].__globals__["STAGING"] = STAGING_MODE
     generated_pages = {
         str(game["id"]): generator["page_template"](game)
         for game in generator["parse_manifest"]()
@@ -363,6 +426,11 @@ def check_game_seo_pages() -> list[str]:
             errors.append(f"Missing static SEO page: games/{game_id}/index.html")
             continue
         page = page_path.read_text(encoding="utf-8")
+        expected_robots = "noindex, nofollow" if STAGING_MODE else "index, follow"
+        if f'<meta name="robots" content="{expected_robots}">' not in page:
+            errors.append(
+                f"games/{game_id}/index.html robots metadata must be {expected_robots}"
+            )
         if f'<link rel="canonical" href="{canonical}">' not in page:
             errors.append(f"games/{game_id}/index.html has the wrong canonical")
         if "<h1>" not in page:
@@ -415,14 +483,16 @@ def check_game_seo_pages() -> list[str]:
                 f"games/{game_id}/index.html has incorrect breadcrumb links: "
                 f"{actual_breadcrumbs!r}"
             )
-        if canonical not in sitemap:
+        if not STAGING_MODE and canonical not in sitemap:
             errors.append(f"sitemap.xml is missing canonical for {game_id}")
 
     if sitemap:
         locs = re.findall(r"<loc>([^<]+)</loc>", sitemap)
         if len(locs) != len(set(locs)):
             errors.append("sitemap.xml contains duplicate URLs")
-        if len(locs) != len(game_ids) + 1:
+        if STAGING_MODE and locs:
+            errors.append("Staging sitemap must not contain URLs")
+        elif not STAGING_MODE and len(locs) != len(game_ids) + 1:
             errors.append(
                 f"sitemap.xml has {len(locs)} URLs; expected {len(game_ids) + 1}"
             )
@@ -435,7 +505,7 @@ def check_staging_metadata() -> list[str]:
     """Ensure Staging is noindex while all canonical URLs remain in Production."""
     errors: list[str] = []
     index_path = REPO_ROOT / "index.html"
-    generator_path = REPO_ROOT / ".github" / "scripts" / "generate_seo_pages.py"
+    generator_path = TRUSTED_REPO_ROOT / ".github" / "scripts" / "generate_seo_pages.py"
     if not index_path.is_file() or not generator_path.is_file():
         return ["Missing homepage or SEO generator for Staging metadata check"]
 
@@ -454,11 +524,22 @@ def check_staging_metadata() -> list[str]:
 
     suggestion_path = REPO_ROOT / "suggestion.html"
     if suggestion_path.is_file():
+        suggestion = suggestion_path.read_text(encoding="utf-8")
+        if (
+            STAGING_MODE
+            and '<meta name="robots" content="noindex, nofollow">' not in suggestion
+        ):
+            errors.append("Staging suggestion page is missing noindex, nofollow")
         staged_suggestion = generator["staging_html_document"](
-            suggestion_path.read_text(encoding="utf-8")
+            suggestion,
+            f"{official_base}/suggestion.html",
         )
         if '<meta name="robots" content="noindex, nofollow">' not in staged_suggestion:
             errors.append("Staging suggestion page is missing noindex, nofollow")
+        if f'<link rel="canonical" href="{official_base}/suggestion.html">' not in staged_suggestion:
+            errors.append("Staging suggestion page canonical does not point to Production")
+        if f'<meta property="og:url" content="{official_base}/suggestion.html">' not in staged_suggestion:
+            errors.append("Staging suggestion page og:url does not point to Production")
 
     ld_match = re.search(
         r'<script type="application/ld\+json">\s*([\s\S]*?)\s*</script>',
@@ -493,6 +574,38 @@ def check_staging_metadata() -> list[str]:
         errors.append("Staging sitemap must not advertise Staging URLs")
 
     print("[static] Staging noindex and Production canonical check")
+    return errors
+
+
+def check_staging_html_documents() -> list[str]:
+    """Require noindex on every HTML document in the Staging site tree."""
+    if not STAGING_MODE:
+        return []
+
+    errors: list[str] = []
+    production_base = "https://nekoshiba-trio.github.io/honeycat-arcade/"
+    for path in REPO_ROOT.rglob("*"):
+        if not path.is_file() or path.suffix.lower() != ".html":
+            continue
+        if any(part in {".git", ".github"} for part in path.relative_to(REPO_ROOT).parts):
+            continue
+        parser = _SeoMetadataParser()
+        parser.feed(path.read_text(encoding="utf-8"))
+        relative = path.relative_to(REPO_ROOT).as_posix()
+        if parser.robots != ["noindex, nofollow"]:
+            errors.append(f"{relative} must contain exactly one noindex, nofollow tag")
+        if (
+            len(parser.canonicals) != 1
+            or not parser.canonicals[0].startswith(production_base)
+        ):
+            errors.append(f"{relative} must have one Production canonical URL")
+        if (
+            len(parser.open_graph_urls) != 1
+            or not parser.open_graph_urls[0].startswith(production_base)
+        ):
+            errors.append(f"{relative} must have one Production og:url")
+
+    print("[static] Every Staging HTML page is noindex and canonicalized to Production")
     return errors
 
 
@@ -592,10 +705,11 @@ def run_browser_smoke_test(port: int) -> list[str]:
         for entry in REPO_ROOT.iterdir():
             if entry.name in {".git", ".github", "sw.js"}:
                 continue
-            (site_root / entry.name).symlink_to(
-                entry.resolve(),
-                target_is_directory=entry.is_dir()
-            )
+            target = site_root / entry.name
+            if entry.is_dir():
+                shutil.copytree(entry, target)
+            else:
+                shutil.copy2(entry, target)
 
         sw_path = REPO_ROOT / "sw.js"
         current_sw = sw_path.read_text(encoding="utf-8")
@@ -1247,6 +1361,7 @@ def run_browser_smoke_test(port: int) -> list[str]:
 
 
 def main() -> int:
+    global STAGING_MODE
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     if hasattr(sys.stderr, "reconfigure"):
@@ -1261,24 +1376,32 @@ def main() -> int:
         help="Also run Playwright Chromium end-to-end smoke tests.",
     )
     parser.add_argument(
+        "--staging",
+        action="store_true",
+        help="Assert Staging noindex metadata and an empty sitemap.",
+    )
+    parser.add_argument(
         "--port",
         type=int,
         default=8000,
         help="Port for the temporary local HTTP server in --browser mode (default: 8000).",
     )
     args = parser.parse_args()
+    STAGING_MODE = args.staging
 
-    errors: list[str] = []
-    errors.extend(check_index_assets())
-    errors.extend(check_manifest_and_sw_assets())
-    errors.extend(check_readme_links())
-    errors.extend(check_official_urls_and_catalog())
-    errors.extend(check_home_seo())
-    errors.extend(check_game_seo_pages())
-    errors.extend(check_staging_metadata())
+    errors: list[str] = check_test_tree()
+    if not errors:
+        errors.extend(check_index_assets())
+        errors.extend(check_manifest_and_sw_assets())
+        errors.extend(check_readme_links())
+        errors.extend(check_official_urls_and_catalog())
+        errors.extend(check_home_seo())
+        errors.extend(check_game_seo_pages())
+        errors.extend(check_staging_metadata())
+        errors.extend(check_staging_html_documents())
 
-    if args.browser:
-        errors.extend(run_browser_smoke_test(args.port))
+        if args.browser:
+            errors.extend(run_browser_smoke_test(args.port))
 
     if errors:
         print("\nSmoke test FAILED:", file=sys.stderr)
